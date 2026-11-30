@@ -1,21 +1,20 @@
+import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import express from 'express';
 import helmet from 'helmet';
+import { ApolloServer } from '@apollo/server';
+import { expressMiddleware } from '@apollo/server/express4';
 
 import config from './config';
 import { emitirTokenCsrf, validarCsrf } from './middleware/csrf';
+import { requiereSesion, requiereRol } from './middleware/auth';
 import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
-import authRoutes from './routes/auth.routes';
-import productosRoutes from './routes/productos.routes';
-import pedidosRoutes from './routes/pedidos.routes';
-import reportesRoutes from './routes/reportes.routes';
-import comentariosRoutes from './routes/comentarios.routes';
-import adminRoutes from './routes/admin.routes';
-import debugRoutes from './routes/debug.routes';
+import { crearContexto, type ContextoGraphQL } from './graphql/contexto';
+import { resolvers } from './graphql/resolvers';
 
 const app = express();
 
-// Cabeceras de seguridad. La CSP deja sólo el JS propio y las imágenes data:.
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -36,34 +35,124 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Token anti-CSRF para los formularios del front.
 app.get('/api/csrf-token', emitirTokenCsrf);
-app.use(validarCsrf);
 
-// Archivos subidos por el panel de administración.
 app.use('/uploads', express.static(config.uploadsDir));
-
-// Sitio web estático
 app.use(express.static(path.join(__dirname, 'public')));
 
-// --- API --------------------------------------------------------------------
 app.get('/api/salud', (req, res) => {
   res.json({ ok: true, servicio: 'cafeteria-origen', hora: new Date().toISOString() });
 });
 
-app.use('/api/auth', authRoutes);
-app.use('/api/productos', productosRoutes);
-app.use('/api/pedidos', pedidosRoutes);
-app.use('/api/reportes', reportesRoutes);
-app.use('/api/comentarios', comentariosRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/_diagnostico', debugRoutes);
+const EXTENSIONES_PERMITIDAS = ['.png', '.jpg', '.jpeg', '.webp'];
+const TAMANO_MAX = 2 * 1024 * 1024;
+
+function esImagenValida(buffer: Buffer, extension: string): boolean {
+  if (extension === '.png') {
+    return (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    );
+  }
+  if (extension === '.jpg' || extension === '.jpeg') {
+    return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (extension === '.webp') {
+    return (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
+app.post(
+  '/api/admin/imagenes',
+  express.json({ limit: '8mb' }),
+  validarCsrf,
+  requiereSesion,
+  requiereRol('admin'),
+  (req, res, next) => {
+    try {
+      const { nombre, contenidoBase64 } = req.body || {};
+
+      if (
+        typeof nombre !== 'string' ||
+        typeof contenidoBase64 !== 'string' ||
+        !nombre ||
+        !contenidoBase64
+      ) {
+        return res.status(400).json({ error: 'Falta el archivo.' });
+      }
+
+      const extension = path.extname(nombre).toLowerCase();
+      if (!EXTENSIONES_PERMITIDAS.includes(extension)) {
+        return res.status(400).json({ error: 'Extensión de archivo no permitida.' });
+      }
+
+      const buffer = Buffer.from(contenidoBase64, 'base64');
+      if (buffer.length === 0 || buffer.length > TAMANO_MAX) {
+        return res.status(400).json({ error: 'Tamaño de archivo no permitido.' });
+      }
+
+      if (!esImagenValida(buffer, extension)) {
+        return res
+          .status(400)
+          .json({ error: 'El contenido del archivo no coincide con una imagen válida.' });
+      }
+
+      const dirUploads = path.resolve(config.uploadsDir);
+      fs.mkdirSync(dirUploads, { recursive: true });
+
+      const nombreSeguro = `${crypto.randomUUID()}${extension}`;
+      const destino = path.resolve(dirUploads, nombreSeguro);
+      if (!destino.startsWith(dirUploads + path.sep)) {
+        return res.status(400).json({ error: 'Ruta de archivo inválida.' });
+      }
+
+      fs.writeFileSync(destino, buffer);
+
+      res.json({
+        mensaje: 'Archivo subido.',
+        url: `/uploads/${nombreSeguro}`,
+        bytes: buffer.length,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const typeDefs = fs.readFileSync(path.join(__dirname, 'graphql', 'schema.graphql'), 'utf8');
+
+export const apolloServer = new ApolloServer<ContextoGraphQL>({
+  typeDefs,
+  resolvers,
+  csrfPrevention: true,
+});
+
+let middlewareGraphql: express.RequestHandler | null = null;
+const inicioApollo = apolloServer.start().then(() => {
+  middlewareGraphql = expressMiddleware(apolloServer, {
+    context: crearContexto,
+  });
+});
+
+app.use('/graphql', express.json({ limit: '100kb' }), async (req, res, next) => {
+  await inicioApollo;
+  if (middlewareGraphql) {
+    return middlewareGraphql(req, res, next);
+  }
+  next();
+});
 
 app.use('/api', rutaNoEncontrada);
-
 app.use(manejadorErrores);
 
 export default app;
