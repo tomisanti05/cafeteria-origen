@@ -77,7 +77,7 @@ async function buscarProducto(productoId: number): Promise<Producto> {
   return rows[0];
 }
 
-export async function listar(mesa?: string, estado?: string): Promise<Pedido[]> {
+export async function listar(mesa?: string, estado?: string, limit = 50): Promise<Pedido[]> {
   const condiciones: string[] = [];
   const valores: unknown[] = [];
 
@@ -96,7 +96,7 @@ export async function listar(mesa?: string, estado?: string): Promise<Pedido[]> 
   const where = condiciones.length > 0 ? ' WHERE ' + condiciones.join(' AND ') : '';
   const sql = 'SELECT * FROM pedidos' + where + ' ORDER BY id ASC';
 
-  const { rows } = await db.query<Pedido>(sql, valores);
+  valores.push(limit); const { rows } = await db.query<Pedido>(sql + " LIMIT " + String.fromCharCode(36) + valores.length, valores);
   return rows;
 }
 

@@ -18,6 +18,7 @@ import {
   estadoSqlAGraphQL,
   validarTransicionEstado,
 } from '../transiciones';
+import { validarLimiteLista } from '../seguridad';
 
 const ROLES_PERSONAL = ['barista', 'mozo', 'admin'] as const;
 
@@ -32,6 +33,7 @@ const esquemaEstado = z.enum([
 const esquemaFiltrosPedidos = z.object({
   mesaId: z.number().int().min(1).max(999).nullable().optional(),
   estado: esquemaEstado.nullable().optional(),
+  limit: z.number().int().nullable().optional(),
 });
 
 const esquemaCambiarEstado = z.object({
@@ -113,7 +115,8 @@ export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido'> 
           ? estadoGraphQLASql(validado.data.estado as EstadoPedido)
           : undefined;
 
-      const filas = await pedidosService.listar(mesaStr, estadoSql);
+      const limiteValidado = validarLimiteLista(validado.data.limit);
+      const filas = await pedidosService.listar(mesaStr, estadoSql, limiteValidado);
       return filas.map(mapearPedido);
     },
   },
