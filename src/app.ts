@@ -13,6 +13,7 @@ import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
 import { crearContexto, type ContextoGraphQL } from './graphql/contexto';
 import { resolvers } from './graphql/resolvers';
 import { testResolvers } from './graphql/resolvers/test.resolver';
+import { COSTO_MAXIMO, middlewareLimiteBatching, reglaCostoMaximo } from './graphql/seguridad';
 
 const app = express();
 
@@ -150,6 +151,9 @@ export const apolloServer = new ApolloServer<ContextoGraphQL>({
   typeDefs,
   resolvers: resolversActivos,
   csrfPrevention: true,
+  allowBatchedHttpRequests: true,
+  validationRules: [reglaCostoMaximo(COSTO_MAXIMO)],
+  formatError: (err) => (err.extensions?.code === "GRAPHQL_VALIDATION_FAILED" && err.message.includes("costo máximo") ? { ...err, extensions: { ...err.extensions, code: "BAD_USER_INPUT" } } : err),
 });
 
 let middlewareGraphql: express.RequestHandler | null = null;
@@ -159,7 +163,7 @@ const inicioApollo = apolloServer.start().then(() => {
   });
 });
 
-app.use('/graphql', express.json({ limit: '100kb' }), async (req, res, next) => {
+app.use('/graphql', express.json({ limit: '100kb' }), middlewareLimiteBatching, async (req, res, next) => {
   await inicioApollo;
   if (middlewareGraphql) {
     return middlewareGraphql(req, res, next);
