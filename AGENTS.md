@@ -3,7 +3,6 @@
 ## Contexto
 
 - Repo base: TP4 de Cafetería Origen. El TP Final migra REST a GraphQL, conserva las 24 correcciones del TP4 y agrega las fallas 25–32.
-- Fuente de verdad: PDF del TP. Si el código o el README lo contradicen, documentar y pedir revisión.
 - Paths reales: `src/public` (raíz estática), `src/graphql/schema.graphql` (contrato) y `src/graphql/resolvers/`. La rama principal es `master`; la consigna la llama `main`.
 - Antes de cambiar: leer `README.md`, `package.json`, `src/app.ts`, `src/services/`, `src/middleware/`, `tests/` y el esquema.
 
