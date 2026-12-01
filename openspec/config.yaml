@@ -1,0 +1,49 @@
+schema: spec-driven
+
+context: |
+  Cafetería Origen — TP Final de Programación IV.
+  Migración de la API REST del TP4 a GraphQL, conservando las 24 correcciones
+  de seguridad y agregando las fallas 25–32.
+
+  Stack: TypeScript strict, Express, Apollo Server 4, graphql 16, PostgreSQL,
+  Zod, DataLoader, Vitest, Supertest y Playwright.
+
+  Paths reales del repo:
+  - SDL: src/graphql/schema.graphql
+  - Resolvers: src/graphql/resolvers/
+  - Contexto y loaders: src/graphql/contexto.ts, src/graphql/loaders.ts
+  - Seguridad: src/graphql/seguridad.ts
+  - Frontend estático: src/public/
+  - Documentación de seguridad: SEGURIDAD-GRAPHQL.md
+
+  La rama principal del remoto es master; la consigna la llama main.
+  Leer AGENTS.md antes de proponer o implementar cambios.
+
+rules:
+  proposal:
+    - Explicar el problema, el alcance, los no-goals y las capabilities afectadas.
+    - Indicar qué falla de seguridad del TP4 o de las 25–32 toca, si aplica.
+    - No proponer cambios de arquitectura fuera del alcance del TP.
+  specs:
+    - Usar "### Requirement:" con SHALL o MUST en cada requirement.
+    - Numerar los criterios como "#### Scenario: CA-1 — ..." con Dado/Cuando/Entonces.
+    - Incluir el fragmento SDL agregado o modificado.
+    - Incluir los errores esperados con extensions.code.
+    - Cada criterio debe tener al menos un test identificable por CA-N.
+  design:
+    - Describir resolvers, servicios reutilizados, loaders, validaciones Zod y riesgos de seguridad.
+    - Justificar el uso de DataLoader cuando haya relaciones y evitar N+1.
+    - No duplicar reglas de negocio: los resolvers llaman a src/services/.
+  tasks:
+    - Dividir en tareas pequeñas y ordenadas.
+    - Cada tarea debe indicar el CA que cubre y el test que la verifica.
+    - Respetar el orden: spec aprobada, test rojo, implementación verde, refactor.
+
+operations:
+  apply:
+    guidance:
+      - No modificar tests existentes para que pasen; si un test está mal, corregir la spec primero.
+      - Reportar evidencia de test rojo y verde.
+  archive:
+    guidance:
+      - Resumir el cambio y los tests que lo cubren antes de archivar.
