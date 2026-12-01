@@ -10,44 +10,20 @@ import {
   textoConFormato,
   unoDe,
 } from '../validacion';
-/** Un renglón del pedido, tal como llega en el cuerpo de la petición. */
+
 export interface ItemPedido {
   productoId: number;
   cantidad: number;
 }
 
-/** Pedido nuevo, tal como llega en el cuerpo de la petición. */
 export interface NuevoPedido {
   mesa: string;
   cliente: string;
   items: ItemPedido[];
 }
 
-/** Id tal como llega en la URL (texto) o ya convertido. */
 type Id = number | string;
 
-/**
- * Servicio de pedidos.
- *
- * -----------------------------------------------------------------------------
- * FALLA — Validación de entrada débil o insuficiente (OWASP A04:2021)
- * -----------------------------------------------------------------------------
- * No se valida nada de lo que llega en el cuerpo de la petición:
- *  - `cantidad` puede ser negativa (el total del pedido queda negativo),
- *    cero, un número decimal o un texto.
- *  - No hay un máximo de items ni de cantidad (DoS / facturas absurdas).
- *  - `mesa` y `cliente` no se validan ni se acotan en longitud.
- *  - Si el productoId no existe, la excepción sube y se filtra el stack.
- *
- * La corrección es validar TIPO (entero), RANGO (1..N), LONGITUD y FORMATO
- * de cada campo en el servidor, usando listas blancas.
- * -----------------------------------------------------------------------------
- */
-
-/**
- * Crea un pedido a partir de una lista de items { productoId, cantidad }.
- * Total = suma de calcularPrecio(producto) x cantidad
- */
 export async function crear({ mesa, cliente, items }: NuevoPedido): Promise<PedidoConItems | null> {
   const mesaValida = textoConFormato(mesa, 'mesa', 1, 10, /^[A-Za-z0-9 _-]+$/);
   const clienteValido = texto(cliente, 'cliente', 2, 60);
@@ -96,35 +72,42 @@ export async function crear({ mesa, cliente, items }: NuevoPedido): Promise<Pedi
   return obtenerConItems(pedido.id);
 }
 
-/** Busca un producto por id (helper interno). */
 async function buscarProducto(productoId: number): Promise<Producto> {
   const { rows } = await db.query<Producto>('SELECT * FROM productos WHERE id = $1', [productoId]);
   return rows[0];
 }
 
-/** Lista pedidos (con filtro opcional por mesa). */
-export async function listar(mesa?: string): Promise<Pedido[]> {
+export async function listar(mesa?: string, estado?: string): Promise<Pedido[]> {
+  const condiciones: string[] = [];
   const valores: unknown[] = [];
-  let sql = 'SELECT * FROM pedidos';
 
   if (mesa !== undefined && mesa !== '') {
     const mesaValida = textoConFormato(mesa, 'mesa', 1, 10, /^[A-Za-z0-9 _-]+$/);
     valores.push(mesaValida);
-    sql += ' WHERE mesa = $1';
+    condiciones.push(`mesa = $${valores.length}`);
   }
 
-  sql += ' ORDER BY id DESC';
+  if (estado !== undefined && estado !== '') {
+    const estadoValido = unoDe(estado, ALLOWED_ESTADOS_PEDIDO, 'estado');
+    valores.push(estadoValido);
+    condiciones.push(`estado = $${valores.length}`);
+  }
+
+  const where = condiciones.length > 0 ? ` WHERE ${condiciones.join(' AND ')}` : '';
+  const sql = `SELECT * FROM pedidos${where} ORDER BY id ASC`;
 
   const { rows } = await db.query<Pedido>(sql, valores);
   return rows;
 }
 
-/** Devuelve un pedido con sus items. */
+export async function obtener(id: Id): Promise<Pedido | null> {
+  const idValido = entero(id, 'id', 1, 2147483647);
+  const { rows } = await db.query<Pedido>('SELECT * FROM pedidos WHERE id = $1', [idValido]);
+  return rows[0] || null;
+}
+
 export async function obtenerConItems(id: Id): Promise<PedidoConItems | null> {
-  const { rows: pedidos } = await db.query<Pedido>(
-    'SELECT * FROM pedidos WHERE id = $1',
-    [id]
-  );
+  const { rows: pedidos } = await db.query<Pedido>('SELECT * FROM pedidos WHERE id = $1', [id]);
   const pedido = pedidos[0];
   if (!pedido) return null;
 
@@ -139,7 +122,6 @@ export async function obtenerConItems(id: Id): Promise<PedidoConItems | null> {
   return { ...pedido, items };
 }
 
-/** Cambia el estado de un pedido. */
 export async function cambiarEstado(id: Id, estado: string): Promise<Pedido | null> {
   const idValido = entero(id, 'id', 1, 2147483647);
   const estadoValido = unoDe(estado, ALLOWED_ESTADOS_PEDIDO, 'estado');

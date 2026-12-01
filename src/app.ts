@@ -12,6 +12,7 @@ import { requiereSesion, requiereRol } from './middleware/auth';
 import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
 import { crearContexto, type ContextoGraphQL } from './graphql/contexto';
 import { resolvers } from './graphql/resolvers';
+import { testResolvers } from './graphql/resolvers/test.resolver';
 
 const app = express();
 
@@ -129,11 +130,25 @@ app.post(
   }
 );
 
-const typeDefs = fs.readFileSync(path.join(__dirname, 'graphql', 'schema.graphql'), 'utf8');
+const esTest = process.env.NODE_ENV === 'test';
+const typeDefsBase = fs.readFileSync(path.join(__dirname, 'graphql', 'schema.graphql'), 'utf8');
+const typeDefs = esTest
+  ? `${typeDefsBase}\n\nextend type Mutation {\n  resetear: Boolean!\n  sembrar: Boolean!\n}\n`
+  : typeDefsBase;
+
+const resolversActivos = esTest
+  ? {
+      ...resolvers,
+      Mutation: {
+        ...resolvers.Mutation,
+        ...testResolvers.Mutation,
+      },
+    }
+  : resolvers;
 
 export const apolloServer = new ApolloServer<ContextoGraphQL>({
   typeDefs,
-  resolvers,
+  resolvers: resolversActivos,
   csrfPrevention: true,
 });
 
