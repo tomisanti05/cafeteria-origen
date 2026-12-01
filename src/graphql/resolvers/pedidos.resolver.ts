@@ -1,0 +1,178 @@
+import { GraphQLError } from 'graphql';
+import { z } from 'zod';
+
+import * as pedidosService from '../../services/pedidos.service';
+import * as catalogoService from '../../services/catalogo.service';
+import type { Pedido as PedidoDB, ProductoConPrecio } from '../../tipos';
+import type { ContextoGraphQL } from '../contexto';
+import type {
+  EstadoPedido,
+  ItemPedido,
+  Pedido,
+  Producto,
+  Resolvers,
+  TipoProducto,
+} from '../generated/types';
+import {
+  estadoGraphQLASql,
+  estadoSqlAGraphQL,
+  validarTransicionEstado,
+} from '../transiciones';
+
+const ROLES_PERSONAL = ['barista', 'mozo', 'admin'] as const;
+
+const esquemaEstado = z.enum([
+  'PENDIENTE',
+  'EN_PREPARACION',
+  'LISTO',
+  'ENTREGADO',
+  'CANCELADO',
+]);
+
+const esquemaFiltrosPedidos = z.object({
+  mesaId: z.number().int().min(1).max(999).nullable().optional(),
+  estado: esquemaEstado.nullable().optional(),
+});
+
+const esquemaCambiarEstado = z.object({
+  id: z.coerce.number().int().min(1).max(2147483647),
+  estado: esquemaEstado,
+});
+
+function exigirPersonal(contexto: ContextoGraphQL): void {
+  if (!contexto.usuario) {
+    throw new GraphQLError('Necesitás iniciar sesión.', {
+      extensions: { code: 'UNAUTHENTICATED' },
+    });
+  }
+  if (!(ROLES_PERSONAL as readonly string[]).includes(contexto.usuario.rol)) {
+    throw new GraphQLError('No tenés permisos para gestionar pedidos.', {
+      extensions: { code: 'FORBIDDEN' },
+    });
+  }
+}
+
+function mapearTipoProducto(tipo: ProductoConPrecio['tipo']): TipoProducto {
+  if (tipo === 'espresso') return 'EXPRESO';
+  if (tipo === 'filtrado') return 'FILTRADO';
+  return 'PASTELERIA';
+}
+
+function mapearProducto(prod: ProductoConPrecio): Producto {
+  return {
+    id: String(prod.id),
+    tipo: mapearTipoProducto(prod.tipo),
+    nombre: prod.nombre,
+    tamanio: prod.tamano ?? null,
+    gramosCafe: prod.gramos ?? null,
+    variedad: prod.variedad
+      ? { nombre: prod.variedad, descripcion: prod.descripcion || '' }
+      : null,
+    precio: Math.round(Number(prod.precio)),
+  };
+}
+
+function mapearPedido(pedido: PedidoDB): Pedido {
+  const numeroMesa = pedido.mesa ? Number(pedido.mesa) : NaN;
+  const mesa =
+    pedido.mesa && Number.isInteger(numeroMesa) && numeroMesa > 0
+      ? { id: String(numeroMesa), numero: numeroMesa, pedidos: [] }
+      : null;
+
+  return {
+    id: String(pedido.id),
+    mesa,
+    estado: estadoSqlAGraphQL(pedido.estado),
+    items: [],
+    total: Math.round(Number(pedido.total)),
+    creadoEn:
+      pedido.creado_en instanceof Date
+        ? pedido.creado_en.toISOString()
+        : String(pedido.creado_en),
+  };
+}
+
+export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido'> = {
+  Query: {
+    pedidos: async (_parent, args, contexto) => {
+      exigirPersonal(contexto);
+
+      const validado = esquemaFiltrosPedidos.safeParse(args);
+      if (!validado.success) {
+        throw new GraphQLError('Filtros de búsqueda de pedidos inválidos.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const mesaStr =
+        validado.data.mesaId !== undefined && validado.data.mesaId !== null
+          ? String(validado.data.mesaId)
+          : undefined;
+      const estadoSql =
+        validado.data.estado !== undefined && validado.data.estado !== null
+          ? estadoGraphQLASql(validado.data.estado as EstadoPedido)
+          : undefined;
+
+      const filas = await pedidosService.listar(mesaStr, estadoSql);
+      return filas.map(mapearPedido);
+    },
+  },
+
+  Mutation: {
+    cambiarEstadoPedido: async (_parent, args, contexto) => {
+      exigirPersonal(contexto);
+
+      const validado = esquemaCambiarEstado.safeParse(args);
+      if (!validado.success) {
+        throw new GraphQLError('Parámetros inválidos para cambiar el estado del pedido.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const pedidoActual = await pedidosService.obtener(validado.data.id);
+      if (!pedidoActual) {
+        throw new GraphQLError('El pedido indicado no existe.', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      const estadoActual = estadoSqlAGraphQL(pedidoActual.estado);
+      const estadoDestino = validado.data.estado as EstadoPedido;
+      validarTransicionEstado(estadoActual, estadoDestino);
+
+      const actualizado = await pedidosService.cambiarEstado(
+        validado.data.id,
+        estadoGraphQLASql(estadoDestino)
+      );
+      if (!actualizado) {
+        throw new GraphQLError('El pedido indicado no existe.', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      return mapearPedido(actualizado);
+    },
+  },
+
+  Pedido: {
+    mesa: (parent) => {
+      return parent.mesa ?? null;
+    },
+    items: async (parent) => {
+      const pedidoConItems = await pedidosService.obtenerConItems(Number(parent.id));
+      if (!pedidoConItems) return [];
+
+      const resultado: ItemPedido[] = [];
+      for (const item of pedidoConItems.items) {
+        const prod = await catalogoService.obtener(item.producto_id);
+        if (!prod) continue;
+        resultado.push({
+          producto: mapearProducto(prod),
+          cantidad: item.cantidad,
+          subtotal: Math.round(Number(item.precio_unitario) * item.cantidad),
+        });
+      }
+      return resultado;
+    },
+  },
+};

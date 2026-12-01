@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cola de Barra — Cafetería Origen</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#9749;</text></svg>">
+  <style>
+    .cola-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.5rem;
+      margin-top: 1rem;
+    }
+    .columna-cola {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .pedido-card {
+      border-left: 4px solid #6f4e37;
+    }
+    .pedido-card.en-preparacion {
+      border-left-color: #c87d32;
+    }
+    .pedido-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .pedido-items {
+      margin: 0.5rem 0 1rem 1.25rem;
+      padding: 0;
+    }
+    .pedido-acciones {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .barra-estado {
+      margin-bottom: 1rem;
+      min-height: 1.25rem;
+    }
+  </style>
+</head>
+<body class="admin-body">
+
+<header class="site-header admin-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark">O</span>
+      <span class="brand-text">
+        <strong>Origen</strong>
+        <small>cola de barra</small>
+      </span>
+    </a>
+    <div class="admin-user" id="barra-usuario"></div>
+  </div>
+</header>
+
+<main class="admin-main">
+  <div class="wrap">
+
+    <section class="card login-card" id="vista-login">
+      <h1>Acceso a Barra</h1>
+      <p class="muted">Ingresá con una cuenta de barista, mozo o administración.</p>
+      <form id="form-login" novalidate>
+        <label class="field">
+          <span>Usuario</span>
+          <input type="text" id="login-usuario" name="usuario" required placeholder="barista">
+        </label>
+        <label class="field">
+          <span>Contraseña</span>
+          <input type="password" id="login-contrasena" name="contrasena" required placeholder="••••••••">
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">Ingresar a barra</button>
+        <p class="form-feedback" id="login-feedback"></p>
+      </form>
+    </section>
+
+    <section id="vista-cola" hidden>
+      <div class="panel-head">
+        <div>
+          <h1>Pedidos en barra</h1>
+          <p class="muted small" id="info-refresco">Actualización automática cada 10 segundos.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-ghost" id="btn-refrescar">Actualizar ahora</button>
+          <button type="button" class="btn btn-ghost" id="btn-logout">Cerrar sesión</button>
+        </div>
+      </div>
+
+      <p class="form-feedback barra-estado" id="cola-feedback" role="status"></p>
+
+      <div class="cola-grid">
+        <section class="columna-cola" aria-labelledby="titulo-pendientes">
+          <h2 id="titulo-pendientes">Pendientes</h2>
+          <div id="lista-pendientes"></div>
+        </section>
+
+        <section class="columna-cola" aria-labelledby="titulo-preparacion">
+          <h2 id="titulo-preparacion">En preparación</h2>
+          <div id="lista-preparacion"></div>
+        </section>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<script src="/js/graphql.js"></script>
+<script src="/js/barra.js"></script>
+</body>
+</html>
