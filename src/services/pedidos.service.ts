@@ -84,17 +84,17 @@ export async function listar(mesa?: string, estado?: string): Promise<Pedido[]> 
   if (mesa !== undefined && mesa !== '') {
     const mesaValida = textoConFormato(mesa, 'mesa', 1, 10, /^[A-Za-z0-9 _-]+$/);
     valores.push(mesaValida);
-    condiciones.push(`mesa = $${valores.length}`);
+    condiciones.push('mesa = $' + valores.length);
   }
 
   if (estado !== undefined && estado !== '') {
     const estadoValido = unoDe(estado, ALLOWED_ESTADOS_PEDIDO, 'estado');
     valores.push(estadoValido);
-    condiciones.push(`estado = $${valores.length}`);
+    condiciones.push('estado = $' + valores.length);
   }
 
-  const where = condiciones.length > 0 ? ` WHERE ${condiciones.join(' AND ')}` : '';
-  const sql = `SELECT * FROM pedidos${where} ORDER BY id ASC`;
+  const where = condiciones.length > 0 ? ' WHERE ' + condiciones.join(' AND ') : '';
+  const sql = 'SELECT * FROM pedidos' + where + ' ORDER BY id ASC';
 
   const { rows } = await db.query<Pedido>(sql, valores);
   return rows;
