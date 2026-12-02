@@ -79,3 +79,79 @@
         assert.ok(data.resenas[0].creadaEn);
     });
     });
+
+
+    test('CA-2: la consulta devuelve una lista vacía cuando no existen reseñas', async () => {
+        await db.query('DELETE FROM comentarios');
+
+        const respuesta = await apolloServer.executeOperation(
+        {
+            query: `
+            query ConsultarResenas {
+                resenas {
+                id
+                autor
+                texto
+                puntaje
+                creadaEn
+                }
+            }
+            `,
+        },
+        { contextValue: crearContextoPrueba(null) }
+        );
+
+        const data = extraerData<{ resenas: unknown[] }>(respuesta);
+
+        assert.deepEqual(data.resenas, []);
+    });
+
+
+    test('CA-3: un usuario autenticado puede crear una reseña correctamente', async () => {
+        const cliente: UsuarioSesion = {
+        id: 20,
+        username: 'cliente_test',
+        rol: 'cliente',
+        nombre: 'Cliente de prueba',
+        };
+
+        const respuesta = await apolloServer.executeOperation(
+        {
+            query: `
+            mutation CrearResena($texto: String!, $puntaje: Int!) {
+                crearResena(texto: $texto, puntaje: $puntaje) {
+                id
+                autor
+                texto
+                puntaje
+                creadaEn
+                }
+            }
+            `,
+            variables: {
+            texto: 'Muy buen café',
+            puntaje: 5,
+            },
+        },
+        { contextValue: crearContextoPrueba(cliente) }
+        );
+
+        assert.equal(respuesta.body.kind, 'single');
+        assert.equal(respuesta.body.singleResult.errors, undefined);
+
+        const data = respuesta.body.singleResult.data as {
+        crearResena: {
+            id: string;
+            autor: string;
+            texto: string;
+            puntaje: number;
+            creadaEn: string;
+        };
+        };
+
+        assert.equal(data.crearResena.autor, 'cliente_test');
+        assert.equal(data.crearResena.texto, 'Muy buen café');
+        assert.equal(data.crearResena.puntaje, 5);
+        assert.ok(data.crearResena.id);
+        assert.ok(data.crearResena.creadaEn);
+    });
