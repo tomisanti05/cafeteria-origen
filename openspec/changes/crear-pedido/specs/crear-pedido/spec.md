@@ -45,3 +45,9 @@ The system SHALL expose `Mutation.crearPedido(input: NuevoPedidoInput!): Pedido!
 - **GIVEN** Dado la batería de seguridad del TP4 migrada a GraphQL
 - **WHEN** Cuando se envía `crearPedido` con `cantidad: -5` y luego con `cantidad: "muchos"`
 - **THEN** Entonces la API rechaza ambos con `BAD_USER_INPUT` o `GRAPHQL_VALIDATION_FAILED` y en la base no queda ningún pedido nuevo con cantidad no positiva
+
+#### Scenario: CA-8 — Migración TP4: el filtro por mesa no se puede ampliar con SQL
+
+- **GIVEN** Dado pedidos en distintas mesas y una sesión de personal
+- **WHEN** Cuando se consulta `Query.pedidos` con un `mesaId` entero válido y luego se intenta enviar el payload `' OR '1'='1` como `mesaId`
+- **THEN** Entonces la consulta con `mesaId` válido devuelve únicamente los pedidos de esa mesa (filtro parametrizado) y el payload es rechazado por la validación de tipos de GraphQL sin ejecutar SQL

@@ -28,7 +28,8 @@ type Mutation {
 
 ### Resolvers, servicios y validación Zod
 
-- `src/graphql/resolvers/pedidos.resolver.ts`: agrega `Mutation.crearPedido` y exporta `esquemaNuevoPedido` para testearlo unitariamente. El resolver valida con Zod, traduce `productoId` (ID string) a número, llama a `pedidosService.crear` y captura `ErrorValidacion` para convertirla en `GraphQLError` con `BAD_USER_INPUT`. El mapeo del pedido devuelto reusa `mapearPedido`.
+- `src/graphql/esquemas-pedido.ts`: módulo aparte (como `transiciones.ts`) que exporta `esquemaNuevoPedido` para testearlo unitariamente sin arrastrar dependencias de base de datos.
+- `src/graphql/resolvers/pedidos.resolver.ts`: agrega `Mutation.crearPedido`. El resolver valida con Zod, traduce `productoId` (ID string) a número, llama a `pedidosService.crear` y captura `ErrorValidacion` para convertirla en `GraphQLError` con `BAD_USER_INPUT`. El mapeo del pedido devuelto reusa `mapearPedido`.
 - `src/services/pedidos.service.ts`: `crear` acepta `mesa: string | null` y `cliente: string | null`; con `mesa` null inserta `NULL` (pedido para retirar en la barra). El cálculo del total sigue siendo `calcularPrecio(producto) × cantidad`, sin duplicarlo en el resolver.
 - El estado inicial sigue siendo `'abierto'` en SQL, que `estadoSqlAGraphQL` expone como `PENDIENTE`.
 

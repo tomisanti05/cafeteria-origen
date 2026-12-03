@@ -9,6 +9,7 @@ El esquema GraphQL declara `Mutation.crearPedido(input: NuevoPedidoInput!): Pedi
 - Devolver `BAD_USER_INPUT` cuando `mesaId` o un `productoId` son inválidos o inexistentes.
 - Ajustar `src/services/pedidos.service.ts` para aceptar `mesa` y `cliente` opcionales (columnas nulables en la base) sin tocar el resto de las reglas de dominio.
 - Migrar a GraphQL los 2 tests de la batería de seguridad del TP4 (cantidades negativas y no numéricas) que siguen pegando a `POST /api/pedidos`.
+- Migrar a GraphQL el test de inyección SQL del filtro por mesa (pegaba a `GET /api/pedidos?mesa=`, ruta eliminada, y pasaba vacuamente sobre el 404): el payload llega por `variables` a `Query.pedidos(mesaId)` y no amplía la consulta.
 - Cubrir con tests unitarios del esquema Zod y de integración HTTP contra `POST /graphql`.
 
 ## No-goals
