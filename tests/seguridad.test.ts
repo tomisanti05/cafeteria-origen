@@ -31,6 +31,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import fs from 'fs';
 import path from 'path';
+import { execFileSync } from 'node:child_process';
 
 import * as db from '../src/db';
 import {
@@ -730,4 +731,118 @@ describe('Seguridad · Configuración y exposición de información', () => {
     );
     assert.ok(headers['referrer-policy'], 'Falta la cabecera Referrer-Policy.');
   });
+});
+
+
+describe('Seguridad · Profundidad de consultas GraphQL', () => {
+  test('permite consultas de hasta 6 niveles', async () => {
+      const respuesta = await agente().post('/graphql').send({
+      query: `
+        query {
+          pedidos {
+            mesa {
+              pedidos {
+                mesa {
+                  pedidos {
+                    id
+                  }
+                }
+              }
+            }
+          }
+        }
+      `,
+    });
+
+    const errores = respuesta.body.errors;
+
+    assert.ok(
+      !errores?.some((error: { message: string }) =>
+  error.message.includes('profundidad máxima')
+)
+    );
+  });
+
+  test('rechaza consultas que superan los 6 niveles', async () => {
+    const respuesta = await agente().post('/graphql').send({
+  query: `
+        query {
+          pedidos {
+            mesa {
+              pedidos {
+                mesa {
+                  pedidos {
+                    mesa {
+                      pedidos {
+                        id
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      `,
+    });
+
+    const errores = respuesta.body.errors;
+
+    assert.ok(errores?.some((error: { message: string }) =>
+      error.message.includes('profundidad máxima')
+  ));
+});
+});
+
+describe('Seguridad · Falla 31 · Errores GraphQL', () => {
+  test('GraphQL NO expone stack traces ni detalles internos', async () => {
+    const respuesta = await agente().post('/graphql').send({
+      query: `
+        query {
+          campoInexistente
+        }
+      `,
+    });
+
+    const texto = JSON.stringify(respuesta.body);
+
+    assert.ok(!/"stack"/i.test(texto), 'GraphQL expone un stack trace.');
+    assert.ok(!/node_modules|\/app\/src\//i.test(texto), 'GraphQL expone rutas internas.');
+    assert.ok(!/SELECT\s+.*FROM|INSERT\s+INTO|UPDATE\s+.*SET/i.test(texto), 'GraphQL expone consultas SQL.');
+  });
+
+  test('Producción oculta las sugerencias de campos del esquema', () => {
+  const codigo = `
+    import("./src/app.ts").then(async ({ apolloServer }) => {
+      try {
+        const respuesta = await apolloServer.executeOperation(
+          { query: "{ resena { id } }" },
+          { contextValue: { usuario: null } }
+        );
+        console.log(JSON.stringify(respuesta.body));
+      } finally {
+        await apolloServer.stop();
+      }
+    });
+  `;
+
+  const salida = execFileSync(
+    process.execPath,
+    ['--import', 'tsx', '-e', codigo],
+    {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_ENV: 'production' },
+    }
+  );
+
+  assert.ok(
+    !/Did you mean|¿Quisiste decir/i.test(salida),
+    'Producción está mostrando sugerencias del esquema.'
+  );
+  assert.ok(
+    salida.includes('GRAPHQL_VALIDATION_FAILED'),
+    'La consulta inválida no fue rechazada.'
+  );
+});
+
 });

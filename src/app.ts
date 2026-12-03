@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { ApolloServer } from '@apollo/server';
 import { expressMiddleware } from '@apollo/server/express4';
+import { NoSchemaIntrospectionCustomRule } from 'graphql';
 
 import config from './config';
 import { emitirTokenCsrf, validarCsrf } from './middleware/csrf';
@@ -13,8 +14,13 @@ import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
 import { crearContexto, type ContextoGraphQL } from './graphql/contexto';
 import { resolvers } from './graphql/resolvers';
 import { testResolvers } from './graphql/resolvers/test.resolver';
-import { COSTO_MAXIMO, middlewareLimiteBatching, reglaCostoMaximo } from './graphql/seguridad';
-
+import {
+  COSTO_MAXIMO,
+  middlewareLimiteBatching,
+  reglaCostoMaximo,
+  reglaProfundidadMaxima,
+  PROFUNDIDAD_MAXIMA,
+} from './graphql/seguridad';
 const app = express();
 
 app.use(
@@ -151,10 +157,42 @@ export const apolloServer = new ApolloServer<ContextoGraphQL>({
   typeDefs,
   resolvers: resolversActivos,
   csrfPrevention: true,
+  hideSchemaDetailsFromClientErrors: config.nodeEnv === 'production',
   allowBatchedHttpRequests: true,
-  validationRules: [reglaCostoMaximo(COSTO_MAXIMO)],
-  formatError: (err) => (err.extensions?.code === "GRAPHQL_VALIDATION_FAILED" && err.message.includes("costo máximo") ? { ...err, extensions: { ...err.extensions, code: "BAD_USER_INPUT" } } : err),
-});
+  validationRules: [
+  reglaCostoMaximo(COSTO_MAXIMO),
+  reglaProfundidadMaxima(PROFUNDIDAD_MAXIMA),
+  ...(config.nodeEnv === 'production'
+    ? [NoSchemaIntrospectionCustomRule]
+    : []),
+],
+formatError: (formattedError) => {
+  const codigo = formattedError.extensions?.code;
+
+  if (
+    codigo === 'GRAPHQL_VALIDATION_FAILED' &&
+    formattedError.message.includes('costo máximo')
+  ) {
+    return {
+      message: formattedError.message,
+      extensions: { code: 'BAD_USER_INPUT' },
+    };
+  }
+
+  if (codigo === 'GRAPHQL_VALIDATION_FAILED') {
+    return {
+      message: formattedError.message,
+      extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+    };
+  }
+
+  return {
+    message: 'Ocurrió un error al procesar la solicitud.',
+    extensions: {
+      code: typeof codigo === 'string' ? codigo : 'INTERNAL_SERVER_ERROR',
+    },
+  };
+},});
 
 let middlewareGraphql: express.RequestHandler | null = null;
 const inicioApollo = apolloServer.start().then(() => {

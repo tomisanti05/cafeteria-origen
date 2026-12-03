@@ -89,3 +89,84 @@ export function middlewareLimiteBatching(req: Request, res: Response, next: Next
   }
   next();
 }
+
+export const PROFUNDIDAD_MAXIMA = 6;
+
+export function reglaProfundidadMaxima(
+  maxProfundidad: number = PROFUNDIDAD_MAXIMA
+): ValidationRule {
+  return (context) => ({
+    Document(doc) {
+      const fragmentos: Record<string, FragmentDefinitionNode> = {};
+
+      for (const def of doc.definitions) {
+        if (def.kind === Kind.FRAGMENT_DEFINITION) {
+          fragmentos[def.name.value] = def;
+        }
+      }
+
+      function calcularProfundidad(
+        selecciones: readonly SelectionNode[],
+        visitando: Set<string>
+      ): number {
+        let maximo = 0;
+
+        for (const seleccion of selecciones) {
+          if (seleccion.kind === Kind.FIELD) {
+            const profundidad = 1 + (
+              seleccion.selectionSet
+                ? calcularProfundidad(
+                    seleccion.selectionSet.selections,
+                    visitando
+                  )
+                : 0
+            );
+
+            maximo = Math.max(maximo, profundidad);
+          } else if (seleccion.kind === Kind.INLINE_FRAGMENT) {
+            maximo = Math.max(
+              maximo,
+              calcularProfundidad(seleccion.selectionSet.selections, visitando)
+            );
+          } else if (seleccion.kind === Kind.FRAGMENT_SPREAD) {
+            const nombre = seleccion.name.value;
+            const fragmento = fragmentos[nombre];
+
+            if (fragmento && !visitando.has(nombre)) {
+              const siguiente = new Set(visitando);
+              siguiente.add(nombre);
+
+              maximo = Math.max(
+                maximo,
+                calcularProfundidad(
+                  fragmento.selectionSet.selections,
+                  siguiente
+                )
+              );
+            }
+          }
+        }
+
+        return maximo;
+      }
+
+      for (const def of doc.definitions) {
+        if (def.kind === Kind.OPERATION_DEFINITION) {
+          const profundidad = calcularProfundidad(
+            def.selectionSet.selections,
+            new Set()
+          );
+
+          if (profundidad > maxProfundidad) {
+            context.reportError(
+              new GraphQLError(
+                `La consulta excede la profundidad máxima permitida (${profundidad} > ${maxProfundidad}).`,
+                { extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }
+              )
+            );
+          }
+        }
+      }
+    },
+  });
+}
