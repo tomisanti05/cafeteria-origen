@@ -1,5 +1,6 @@
 
-    import { GraphQLError } from 'graphql';
+    import { GraphQLError } from 'graphql'; 
+    import { lookup } from 'node:dns/promises';
 
     import type { Resolvers, Rol as RolGraphQL } from '../generated/types';
     import { exigirAdmin } from '../autorizacion';
@@ -58,5 +59,21 @@
 
         return mapearUsuario(usuarioActualizado);
         },
+            probarConexion: async (_parent, { host }, contexto) => {
+            exigirAdmin(contexto);
+
+            const HOSTS_PERMITIDOS = ['localhost', '127.0.0.1'];
+
+            if (!HOSTS_PERMITIDOS.includes(host.trim().toLowerCase())) {
+                return false;
+            }
+
+            try {
+                await lookup(host.trim());
+                return true;
+            } catch {
+                return false;
+            }
+            },
     },
     };

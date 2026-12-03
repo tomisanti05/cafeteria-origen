@@ -514,21 +514,26 @@
 
   /* ----------------------------------------------------------- herramientas */
   function probarConexion(evento) {
-    evento.preventDefault();
-    var salida = $('#salida-conexion');
-    salida.textContent = 'Probando…';
+  evento.preventDefault();
 
-    postJSON('/admin/probar-conexion', { host: $('#conexion-host').value }).then(function (resp) {
-      if (!resp.ok) {
-        salida.textContent = 'Error: ' + (resp.data.error || 'desconocido');
-        return;
-      }
-      salida.textContent =
-        '$ ' + resp.data.comando + '\n\n' +
-        (resp.data.salida || '') +
-        (resp.data.error ? '\n[stderr]\n' + resp.data.error : '');
+  var salida = $('#salida-conexion');
+  salida.textContent = 'Probando…';
+
+  window.consultar(
+    `mutation ProbarConexion($host: String!) {
+      probarConexion(host: $host)
+    }`,
+    { host: $('#conexion-host').value }
+  )
+    .then(function (data) {
+      salida.textContent = data.probarConexion
+        ? 'Conexión exitosa.'
+        : 'Host no permitido o no disponible.';
+    })
+    .catch(function () {
+      salida.textContent = 'No se pudo realizar la prueba de conexión.';
     });
-  }
+}
 
   function verDiagnostico() {
     var salida = $('#salida-diagnostico');
