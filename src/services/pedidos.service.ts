@@ -17,16 +17,16 @@ export interface ItemPedido {
 }
 
 export interface NuevoPedido {
-  mesa: string;
-  cliente: string;
+  mesa: string | null;
+  cliente: string | null;
   items: ItemPedido[];
 }
 
 type Id = number | string;
 
 export async function crear({ mesa, cliente, items }: NuevoPedido): Promise<PedidoConItems | null> {
-  const mesaValida = textoConFormato(mesa, 'mesa', 1, 10, /^[A-Za-z0-9 _-]+$/);
-  const clienteValido = texto(cliente, 'cliente', 2, 60);
+  const mesaValida = mesa === null ? null : textoConFormato(mesa, 'mesa', 1, 10, /^[A-Za-z0-9 _-]+$/);
+  const clienteValido = cliente === null ? null : texto(cliente, 'cliente', 2, 60);
   const itemsValidos = arreglo<unknown>(items, 'items', 1, 20);
 
   const filas: { productoId: number; cantidad: number; precioUnitario: number }[] = [];

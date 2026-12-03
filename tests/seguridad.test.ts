@@ -34,6 +34,10 @@ import path from 'path';
 import { execFileSync } from 'node:child_process';
 
 import * as db from '../src/db';
+import { apolloServer } from '../src/app';
+import type { ContextoGraphQL } from '../src/graphql/contexto';
+import type { UsuarioSesion } from '../src/tipos';
+import type { Request, Response } from 'express';
 import {
   app,
   agente,
@@ -45,7 +49,7 @@ import {
   MARCA_PRUEBA,
   limpiarDatosDePrueba,
 } from './helpers';
-import type { Pedido, PedidoItem, ProductoConPrecio } from '../src/tipos';
+import type { ProductoConPrecio } from '../src/tipos';
 
 /** Cuerpo JSON de una petición. */
 type Cuerpo = Record<string, unknown>;
@@ -195,17 +199,72 @@ describe('Seguridad · Inyección SQL', () => {
   });
 
   test('el filtro por mesa NO se puede ampliar con SQL', async () => {
-    const res = await agente().get(
-      `/api/pedidos?mesa=${encodeURIComponent("' OR '1'='1")}`
+    // Migrado de REST (GET /api/pedidos?mesa=) a Query.pedidos(mesaId).
+    // Se siembran pedidos en dos mesas y se verifica que el filtro acota:
+    // el valor viaja por variables al SQL parametrizado del servicio.
+    // El contexto se forja (como en cola-barra.test.ts) porque el login REST
+    // del helper aún no está migrado a GraphQL (le corresponde a Auth/Usuarios).
+    await db.query(
+      `INSERT INTO pedidos (mesa, cliente, estado, total)
+       VALUES ('4', $1, 'abierto', 100), ('5', $1, 'abierto', 100)`,
+      [MARCA_PRUEBA]
     );
-    const pedidos: Pedido[] = res.body.pedidos || [];
 
-    const otrasMesas = pedidos.filter((p) => !String(p.mesa).includes("' OR '1'='1"));
-    assert.equal(
-      otrasMesas.length,
-      0,
-      `El filtro por mesa devolvió ${pedidos.length} pedidos de otras mesas: el payload sigue inyectando SQL.`
-    );
+    try {
+      const usuario: UsuarioSesion = {
+        id: 1,
+        username: 'barista_sqli',
+        rol: 'barista',
+        nombre: 'Barista',
+      };
+      const contexto: ContextoGraphQL = {
+        req: {} as unknown as Request,
+        res: {} as unknown as Response,
+        usuario,
+        sesion: {
+          usuario,
+          creadaEn: Date.now(),
+          expiraEn: Date.now() + 30 * 60 * 1000,
+        },
+      };
+
+      const QUERY_FILTRO = `
+        query FiltroPorMesa($mesaId: Int) {
+          pedidos(mesaId: $mesaId) {
+            mesa { numero }
+          }
+        }
+      `;
+
+      const respuesta = await apolloServer.executeOperation(
+        { query: QUERY_FILTRO, variables: { mesaId: 4 } },
+        { contextValue: contexto }
+      );
+      assert.equal(respuesta.body.kind, 'single');
+      assert.equal(respuesta.body.singleResult.errors, undefined);
+      const pedidos = (respuesta.body.singleResult.data as {
+        pedidos: Array<{ mesa: { numero: number } | null }>;
+      }).pedidos;
+
+      assert.ok(pedidos.length > 0, 'Debería encontrar pedidos de la mesa 4.');
+      assert.ok(
+        pedidos.every((p) => p.mesa?.numero === 4),
+        `El filtro por mesa devolvió pedidos de otras mesas: el payload sigue inyectando SQL.`
+      );
+
+      // El payload clásico de inyección ya no siquiera pasa la validación
+      // de tipos: mesaId es Int y llega por variables, no interpolado.
+      const respuestaInyeccion = await apolloServer.executeOperation(
+        { query: QUERY_FILTRO, variables: { mesaId: "' OR '1'='1" } },
+        { contextValue: contexto }
+      );
+      assert.equal(respuestaInyeccion.body.kind, 'single');
+      const errores = respuestaInyeccion.body.singleResult.errors || [];
+      assert.ok(errores.length > 0, 'El payload de inyección debió ser rechazado.');
+      assert.equal(errores[0].extensions?.code, 'BAD_USER_INPUT');
+    } finally {
+      await db.query('DELETE FROM pedidos WHERE cliente = $1', [MARCA_PRUEBA]);
+    }
   });
 
   test('el reporte por origen NO filtra otras tablas con UNION', async () => {
@@ -357,50 +416,76 @@ describe('Seguridad · Validación de entrada', () => {
 
   test('no se aceptan cantidades negativas', async () => {
     const producto = await productoPorNombre('Espresso Pocillo Colombia');
-    const res = await agente().post('/api/pedidos').send({
-      mesa: '1',
-      cliente: MARCA_PRUEBA,
-      items: [{ productoId: producto.id, cantidad: -5 }],
+    const { rows: antes } = await db.query<{ total: string }>(
+      'SELECT COUNT(*)::text AS total FROM pedidos'
+    );
+    const res = await agente().post('/graphql').send({
+      query: `
+        mutation SeguridadCantidadNegativa($input: NuevoPedidoInput!) {
+          crearPedido(input: $input) { id total }
+        }
+      `,
+      variables: {
+        input: {
+          mesaId: 1,
+          items: [{ productoId: String(producto.id), cantidad: -5 }],
+        },
+      },
     });
 
-    if (res.status === 201) {
-      assert.ok(
-        Number(res.body.total) >= 0,
-        `Se creó un pedido con total NEGATIVO (${res.body.total}): la cantidad no se valida en el servidor.`
-      );
-      const items: PedidoItem[] = res.body.items || [];
-      const cantidades = items.map((i) => Number(i.cantidad));
-      assert.ok(
-        cantidades.every((c) => c > 0),
-        `Se guardó una cantidad no positiva (${cantidades.join(', ')}).`
-      );
-    } else {
-      assert.ok(
-        res.status >= 400 && res.status < 500,
-        `La API respondió ${res.status} en vez de rechazar la entrada inválida (debería ser 4xx).`
-      );
-    }
+    const errores = res.body.errors || [];
+    assert.ok(errores.length > 0, 'La API aceptó una cantidad negativa.');
+    assert.equal(errores[0].extensions?.code, 'BAD_USER_INPUT');
+    assert.ok(
+      !/stack|SELECT|INSERT/i.test(JSON.stringify(res.body)),
+      'La respuesta del error expone detalles internos.'
+    );
+
+    const { rows: despues } = await db.query<{ total: string }>(
+      'SELECT COUNT(*)::text AS total FROM pedidos'
+    );
+    assert.equal(
+      Number(despues[0].total),
+      Number(antes[0].total),
+      'Se creó un pedido con cantidad negativa pese al rechazo.'
+    );
   });
 
   test('no se aceptan cantidades no numéricas', async () => {
     const producto = await productoPorNombre('Espresso Pocillo Colombia');
-    const res = await agente().post('/api/pedidos').send({
-      mesa: '1',
-      cliente: MARCA_PRUEBA,
-      items: [{ productoId: producto.id, cantidad: 'muchos' }],
+    const { rows: antes } = await db.query<{ total: string }>(
+      'SELECT COUNT(*)::text AS total FROM pedidos'
+    );
+    const res = await agente().post('/graphql').send({
+      query: `
+        mutation SeguridadCantidadTexto($input: NuevoPedidoInput!) {
+          crearPedido(input: $input) { id total }
+        }
+      `,
+      variables: {
+        input: {
+          mesaId: 1,
+          items: [{ productoId: String(producto.id), cantidad: 'muchos' }],
+        },
+      },
     });
 
-    if (res.status === 201) {
-      assert.ok(
-        Number.isFinite(Number(res.body.total)),
-        `Se creó un pedido con total inválido (${res.body.total}).`
-      );
-    } else {
-      assert.ok(
-        res.status >= 400 && res.status < 500,
-        `La API respondió ${res.status} (500 = el servidor no validó el tipo de la cantidad).`
-      );
-    }
+    const errores = res.body.errors || [];
+    assert.ok(errores.length > 0, 'La API aceptó una cantidad no numérica.');
+    assert.ok(
+      errores[0].extensions?.code === 'BAD_USER_INPUT' ||
+        errores[0].extensions?.code === 'GRAPHQL_VALIDATION_FAILED',
+      `La respuesta debería ser BAD_USER_INPUT o GRAPHQL_VALIDATION_FAILED, fue ${errores[0].extensions?.code}`
+    );
+
+    const { rows: despues } = await db.query<{ total: string }>(
+      'SELECT COUNT(*)::text AS total FROM pedidos'
+    );
+    assert.equal(
+      Number(despues[0].total),
+      Number(antes[0].total),
+      'Se creó un pedido con una cantidad inválida pese al rechazo.'
+    );
   });
 
   test('no se aceptan reseñas sin límite de longitud', async () => {
