@@ -22,9 +22,9 @@ The public site SHALL load the menu through `query Menu` with filters in `variab
 
 #### Scenario: CA-3 — El menú carga por /graphql con filtros
 
-- **GIVEN** Dado el sitio público y un catálogo cargado
-- **WHEN** Cuando abre la página o aplica un filtro
-- **THEN** Entonces los productos se piden por `POST /graphql` con la operación `Menu` y las cards se renderizan con nombre, precio, tipo, variedad y tamaño
+- **GIVEN** Dado el sitio público abierto y filtros aplicables
+- **WHEN** Cuando carga la página, elige un tipo de café o busca texto
+- **THEN** Entonces las consultas van por `POST /graphql` con la operación nombrada `Menu` y los filtros en `variables`, sin ningún `GET /api/productos`
 
 ### Requirement: Seguimiento del pedido en el sitio público
 
