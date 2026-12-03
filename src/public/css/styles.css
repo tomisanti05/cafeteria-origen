@@ -197,6 +197,17 @@ a  { color: var(--terracota); }
 .form-feedback.is-ok    { color: var(--verde); }
 .form-feedback.is-error { color: var(--rojo); }
 
+.seguimiento-resultado { margin-top: .8rem; display: grid; gap: .3rem; }
+.seguimiento-estado {
+  display: inline-block; align-self: start;
+  padding: .15rem .6rem; border-radius: 999px;
+  background: var(--crema, #f0e6d8); font-size: .8rem; font-weight: 600;
+}
+.seguimiento-item {
+  display: flex; justify-content: space-between; gap: .6rem;
+  font-size: .9rem; color: var(--tinta-suave);
+}
+
 /* ============================== TARJETAS ============================== */
 .card {
   background: var(--papel); border: 1px solid var(--borde);
