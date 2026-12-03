@@ -19,7 +19,7 @@ import {
   validarTransicionEstado,
 } from '../transiciones';
 import { validarLimiteLista } from '../seguridad';
-import { esquemaNuevoPedido, mensajeErrorNuevoPedido } from '../esquemas-pedido';
+import { esquemaNuevoPedido, mensajeErrorNuevoPedido, esquemaIdPedido } from '../esquemas-pedido';
 import { ErrorValidacion } from '../../validacion';
 
 const ROLES_PERSONAL = ['barista', 'mozo', 'admin'] as const;
@@ -98,6 +98,24 @@ function mapearPedido(pedido: PedidoDB): Pedido {
 
 export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido'> = {
   Query: {
+    pedido: async (_parent, args) => {
+      const validado = esquemaIdPedido.safeParse(args);
+      if (!validado.success) {
+        throw new GraphQLError('El id del pedido debe ser un número entero positivo.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const pedido = await pedidosService.obtener(validado.data.id);
+      if (!pedido) {
+        throw new GraphQLError('El pedido indicado no existe.', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      return mapearPedido(pedido);
+    },
+
     pedidos: async (_parent, args, contexto) => {
       exigirPersonal(contexto);
 
