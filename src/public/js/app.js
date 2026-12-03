@@ -87,23 +87,42 @@
   }
 
   /* ------------------------------------------------------------- catálogo */
-  function urlCatalogo() {
-    var params = new URLSearchParams();
-    if (estado.tipo) params.set('tipo', estado.tipo);
-    if (estado.variedad) params.set('variedad', estado.variedad);
-    if (estado.q) params.set('q', estado.q);
-    var s = params.toString();
-    return '/productos' + (s ? '?' + s : '');
-  }
+  var TIPO_A_GRAPHQL = { espresso: 'EXPRESO', filtrado: 'FILTRADO', pasteleria: 'PASTELERIA' };
+  var TIPO_A_MENU = { EXPRESO: 'espresso', FILTRADO: 'filtrado', PASTELERIA: 'pasteleria' };
 
   function cargarProductos() {
-    return api(urlCatalogo()).then(function (resp) {
-      if (!resp.ok) {
-        renderErrorProductos(resp.data && resp.data.error);
-        return;
+    var filtro = {};
+    if (estado.tipo) filtro.tipo = TIPO_A_GRAPHQL[estado.tipo];
+    if (estado.variedad) filtro.origen = estado.variedad;
+    if (estado.q) filtro.texto = estado.q;
+
+    return consultar(`
+      query Menu($filtro: FiltroProductos) {
+        productos(filtro: $filtro) {
+          id
+          tipo
+          nombre
+          tamanio
+          precio
+          variedad { nombre descripcion }
+        }
       }
-      renderProductos(resp.data.productos);
-      renderResultado(resp.data.filtros, resp.data.total);
+    `, { filtro: filtro }).then(function (data) {
+      var productos = (data.productos || []).map(function (p) {
+        return {
+          id: p.id,
+          nombre: p.nombre,
+          precio: p.precio,
+          tipo: TIPO_A_MENU[p.tipo] || p.tipo,
+          variedad: p.variedad ? p.variedad.nombre : null,
+          tamano: p.tamanio,
+          descripcion: p.variedad ? p.variedad.descripcion : ''
+        };
+      });
+      renderProductos(productos);
+      renderResultado({ q: estado.q }, productos.length);
+    }).catch(function (err) {
+      renderErrorProductos(err && err.message);
     });
   }
 
@@ -263,28 +282,112 @@
     feedback.className = 'form-feedback';
     feedback.textContent = 'Enviando…';
 
-    postJSON('/pedidos', {
-      mesa: $('#pedido-mesa').value,
-      cliente: $('#pedido-cliente').value,
-      items: estado.carrito.map(function (item) {
-        return { productoId: item.id, cantidad: item.cantidad };
-      }),
-    }).then(function (resp) {
-      if (!resp.ok) {
-        feedback.className = 'form-feedback is-error';
-        feedback.textContent = 'No pudimos enviar el pedido: ' + (resp.data.error || 'error desconocido');
-        return;
+    if (estado.carrito.length === 0) {
+      feedback.className = 'form-feedback is-error';
+      feedback.textContent = 'El carrito está vacío: elegí algo del menú primero.';
+      return;
+    }
+
+    var mesa = $('#pedido-mesa').value.trim();
+    var mesaId = mesa ? Number(mesa) : null;
+    if (mesa && (!Number.isInteger(mesaId) || mesaId < 1)) {
+      feedback.className = 'form-feedback is-error';
+      feedback.textContent = 'La mesa debe ser un número mayor que 0.';
+      return;
+    }
+
+    consultar(`
+      mutation EnviarPedido($input: NuevoPedidoInput!) {
+        crearPedido(input: $input) {
+          id
+          estado
+          total
+          mesa { numero }
+        }
       }
+    `, {
+      input: {
+        mesaId: mesaId,
+        items: estado.carrito.map(function (item) {
+          return { productoId: item.id, cantidad: item.cantidad };
+        })
+      }
+    }).then(function (data) {
+      var pedido = data.crearPedido;
+      var donde = pedido.mesa && pedido.mesa.numero
+        ? 'Te atendemos en la mesa ' + pedido.mesa.numero + '.'
+        : 'Lo retirás en la barra.';
       feedback.className = 'form-feedback is-ok';
-      feedback.textContent = '¡Pedido #' + resp.data.id + ' recibido! Total ' + money(resp.data.total) +
-        '. Te atendemos en la mesa ' + resp.data.mesa + '.';
+      feedback.textContent = '¡Pedido #' + pedido.id + ' recibido! Total ' + money(pedido.total) + '. ' + donde;
       estado.carrito = [];
       guardarCarrito();
       renderCarrito();
       $('#form-pedido').reset();
-    }).catch(function () {
+    }).catch(function (err) {
       feedback.className = 'form-feedback is-error';
-      feedback.textContent = 'Error de conexión con el servidor.';
+      feedback.textContent = 'No pudimos enviar el pedido: ' + (err && err.message ? err.message : 'error desconocido');
+    });
+  }
+
+  function seguirPedido(evento) {
+    evento.preventDefault();
+    var feedback = $('#seguir-feedback');
+    var resultado = $('#seguir-resultado');
+    var valor = $('#seguir-id').value.trim();
+
+    limpiar(resultado);
+    feedback.className = 'form-feedback';
+    feedback.textContent = '';
+
+    if (!/^\d+$/.test(valor)) {
+      feedback.className = 'form-feedback is-error';
+      feedback.textContent = 'Ingresá el número de tu pedido.';
+      return;
+    }
+
+    feedback.textContent = 'Buscando…';
+
+    consultar(`
+      query SeguirPedido($id: ID!) {
+        pedido(id: $id) {
+          estado
+          total
+          mesa { numero }
+          items {
+            cantidad
+            subtotal
+            producto { nombre }
+          }
+        }
+      }
+    `, { id: valor }).then(function (data) {
+      var pedido = data.pedido;
+      feedback.textContent = '';
+
+      resultado.appendChild(crear('strong', null, 'Pedido #' + valor));
+      resultado.appendChild(crear('span', 'seguimiento-estado', 'Estado: ' + pedido.estado));
+
+      pedido.items.forEach(function (item) {
+        var fila = crear('div', 'seguimiento-item');
+        fila.appendChild(crear('span', null, item.producto.nombre + ' × ' + item.cantidad));
+        fila.appendChild(crear('span', null, money(item.subtotal)));
+        resultado.appendChild(fila);
+      });
+
+      resultado.appendChild(crear('span', null, 'Total: ' + money(pedido.total)));
+      resultado.appendChild(crear(
+        'span',
+        null,
+        pedido.mesa && pedido.mesa.numero ? 'Mesa ' + pedido.mesa.numero : 'Para retirar'
+      ));
+    }).catch(function (err) {
+      var codigo = err && err.errors && err.errors[0] && err.errors[0].extensions
+        ? err.errors[0].extensions.code
+        : '';
+      feedback.className = 'form-feedback is-error';
+      feedback.textContent = codigo === 'NOT_FOUND'
+        ? 'No encontramos un pedido con ese número.'
+        : 'No pudimos consultar el pedido: ' + (err && err.message ? err.message : 'error desconocido');
     });
   }
 
@@ -404,6 +507,7 @@ function cargarReseñas() {
     });
 
     $('#form-pedido').addEventListener('submit', enviarPedido);
+    $('#form-seguimiento').addEventListener('submit', seguirPedido);
     $('#form-resena').addEventListener('submit', enviarReseña);
 
     // Carga inicial
