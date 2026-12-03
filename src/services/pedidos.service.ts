@@ -122,6 +122,34 @@ export async function obtenerConItems(id: Id): Promise<PedidoConItems | null> {
   return { ...pedido, items };
 }
 
+/** Ítems de varios pedidos en una sola consulta. */
+export async function itemsDePedidos(
+  ids: readonly number[]
+): Promise<(PedidoItem & { pedido_id: number })[]> {
+  const idsValidos = ids.map((id) => entero(id, 'id de pedido', 1, 2147483647));
+  if (idsValidos.length === 0) return [];
+  const { rows } = await db.query<PedidoItem & { pedido_id: number }>(
+    `SELECT pi.*, pr.nombre AS producto_nombre
+       FROM pedido_items pi
+       JOIN productos pr ON pr.id = pi.producto_id
+      WHERE pi.pedido_id = ANY($1::int[])
+      ORDER BY pi.pedido_id, pi.id`,
+    [idsValidos]
+  );
+  return rows;
+}
+
+/** Pedidos de varias mesas en una sola consulta. */
+export async function pedidosDeMesas(mesas: readonly string[]): Promise<Pedido[]> {
+  const mesasValidas = mesas.map((mesa) => textoConFormato(mesa, 'mesa', 1, 10, /^[A-Za-z0-9 _-]+$/));
+  if (mesasValidas.length === 0) return [];
+  const { rows } = await db.query<Pedido>(
+    'SELECT * FROM pedidos WHERE mesa = ANY($1::text[]) ORDER BY id ASC',
+    [mesasValidas]
+  );
+  return rows;
+}
+
 export async function cambiarEstado(id: Id, estado: string): Promise<Pedido | null> {
   const idValido = entero(id, 'id', 1, 2147483647);
   const estadoValido = unoDe(estado, ALLOWED_ESTADOS_PEDIDO, 'estado');

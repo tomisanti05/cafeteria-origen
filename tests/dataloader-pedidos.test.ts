@@ -5,10 +5,10 @@ import type { Request, Response } from 'express';
 import { apolloServer } from '../src/app';
 import * as db from '../src/db';
 import { prepararBase, productoPorNombre, limpiarDatosDePrueba } from './helpers';
+import { crearLoaders } from '../src/graphql/loaders';
 import type { ContextoGraphQL } from '../src/graphql/contexto';
 import type { UsuarioSesion } from '../src/tipos';
 
-/** Contexto forjado (el login REST del helper no está migrado aún). */
 function crearContextoPrueba(usuario: UsuarioSesion | null): ContextoGraphQL {
   return {
     req: {} as unknown as Request,
@@ -17,6 +17,7 @@ function crearContextoPrueba(usuario: UsuarioSesion | null): ContextoGraphQL {
     sesion: usuario
       ? { usuario, creadaEn: Date.now(), expiraEn: Date.now() + 30 * 60 * 1000 }
       : null,
+    loaders: crearLoaders(),
   };
 }
 
@@ -82,7 +83,7 @@ async function consultarPedidos(): Promise<PedidosRespuesta> {
   );
   assert.equal(res.body.kind, 'single');
   assert.equal(res.body.singleResult.errors, undefined);
-  return res.body.singleResult.data as PedidosRespuesta;
+  return res.body.singleResult.data as unknown as PedidosRespuesta;
 }
 
 describe('DataLoader: pedidos sin N+1', () => {
@@ -92,22 +93,31 @@ describe('DataLoader: pedidos sin N+1', () => {
   before(async () => {
     await prepararBase();
     await limpiarDatosDePrueba();
+    await db.query(
+      `DELETE FROM pedido_items WHERE pedido_id IN
+         (SELECT id FROM pedidos WHERE mesa IN ('4', '5', '6'))`
+    );
+    await db.query(`DELETE FROM pedidos WHERE mesa IN ('4', '5', '6')`);
     espresso = await productoPorNombre('Espresso Pocillo Colombia');
     muffin = await productoPorNombre('Muffin de chocolate');
   });
 
   after(async () => {
-    await limpiarDatosDePrueba();
+    await db.query(
+      `DELETE FROM pedido_items WHERE pedido_id IN
+         (SELECT id FROM pedidos WHERE mesa IN ('4', '5', '6'))`
+    );
+    await db.query(`DELETE FROM pedidos WHERE mesa IN ('4', '5', '6')`);
   });
 
   test('CA-1: listar 5 pedidos con 2 items no genera una consulta SQL por item', async () => {
-    // 5 pedidos con 2 items cada uno, todos con mesa para pedir mesa { pedidos }.
-    const ids = [];
+    // 5 pedidos con 2 items cada uno.
+    const ids: string[] = [];
     for (let i = 0; i < 5; i++) {
       ids.push(await crearPedido(4, [String(espresso.id), String(muffin.id)]));
     }
 
-    // Contador de consultas SQL sobre el pool (db.query pasa por acá).
+    // Contador de consultas SQL sobre el pool.
     const poolConQuery = db.pool as unknown as {
       query: (...args: unknown[]) => Promise<unknown>;
     };
@@ -136,7 +146,6 @@ describe('DataLoader: pedidos sin N+1', () => {
     }
 
     // Sin N+1: la cantidad de consultas no depende de la cantidad de pedidos.
-    // Con N+1 eran ~21 (1 listado + 4 por pedido); con loaders son ~3.
     assert.ok(
       consultas <= 8,
       `Se esperaban ≤ 8 consultas SQL para 5 pedidos y se hicieron ${consultas}: sigue habiendo N+1.`
@@ -146,8 +155,6 @@ describe('DataLoader: pedidos sin N+1', () => {
   test('CA-2: Mesa.pedidos devuelve los pedidos de la mesa con filtro de estado', async () => {
     const idPendiente = await crearPedido(5, [String(espresso.id)]);
     await crearPedido(5, [String(muffin.id)]);
-    // El segundo pedido pasa a ENTREGADO (transición válida desde LISTO... no:
-    // se actualiza directo en la base para no depender de la máquina de estados).
     await db.query(
       `UPDATE pedidos SET estado = 'entregado'
        WHERE id = (SELECT MAX(id) FROM pedidos WHERE mesa = '5')`
