@@ -38,3 +38,49 @@ Al enviar un `POST /graphql` con un arreglo JSON de 6 o más operaciones seguida
 
 ### Qué cambiaría en un proyecto real
 En producción se deshabilitaría el batching si el cliente no lo necesita (`allowBatchedHttpRequests: false`) o se aplicaría rate limiting ponderado por cantidad de operaciones dentro del lote.
+
+---
+
+## Falla 27 — Profundidad máxima de consultas GraphQL
+
+### Qué es
+GraphQL permite anidar campos y relaciones en una misma consulta. Si no existe un límite de profundidad, un cliente puede enviar consultas excesivamente anidadas que consuman recursos del servidor y de la base de datos, provocando una posible denegación de servicio (DoS).
+
+### Cómo se observó en localhost
+Al enviar consultas GraphQL con múltiples niveles de anidamiento, el servidor no tenía un límite específico de profundidad que rechazara las consultas demasiado profundas.
+
+### Corrección
+- Se definió `PROFUNDIDAD_MAXIMA = 6` en `src/graphql/seguridad.ts`.
+- Se implementó `reglaProfundidadMaxima`, que calcula la profundidad de las operaciones GraphQL y contempla campos, fragmentos inline y fragmentos nombrados.
+- Se registró la regla en `validationRules` de `ApolloServer`, en `src/app.ts`, para rechazar consultas que superen los 6 niveles antes de ejecutar los resolvers.
+
+### Tests
+- `tests/seguridad.test.ts`: permite consultas de hasta 6 niveles.
+- `tests/seguridad.test.ts`: rechaza consultas que superan los 6 niveles.
+
+### Qué cambiaría en un proyecto real
+Se combinaría el límite de profundidad con límites de complejidad, paginación y cuotas de consultas por usuario para reducir el riesgo de denegación de servicio.
+
+---
+
+## Falla 31 — Exposición de información interna en errores GraphQL e introspección en producción
+
+### Qué es
+Los errores GraphQL pueden revelar información interna de la aplicación, como rutas de archivos, consultas SQL, mensajes de excepciones y stack traces. Además, las sugerencias de nombres de campos y la introspección del esquema pueden facilitar el reconocimiento de la API.
+
+### Cómo se observó en localhost
+La configuración original de `formatError` conservaba el error original mediante la propagación de sus propiedades. Esto podía exponer información que no debía llegar al cliente. También era necesario restringir la introspección y las sugerencias de información del esquema en producción.
+
+### Corrección
+- Se modificó `formatError` en `src/app.ts` para devolver mensajes y códigos controlados, sin conservar el objeto de error original ni sus detalles internos.
+- Se incorporó `NoSchemaIntrospectionCustomRule` de `graphql` a las reglas de validación de Apollo cuando `config.nodeEnv === 'production'`, bloqueando las consultas de introspección.
+- Se configuró `hideSchemaDetailsFromClientErrors` para que Apollo oculte los detalles del esquema y las sugerencias de campos en producción.
+- Se mantuvo disponible la introspección durante desarrollo y tests.
+
+### Tests
+- `tests/seguridad.test.ts`: comprueba que los errores GraphQL no expongan stack traces, rutas internas ni consultas SQL.
+- `tests/seguridad.test.ts`: comprueba automáticamente que en producción no se muestren sugerencias de campos del esquema.
+- Se verificó mediante una ejecución aislada con `NODE_ENV=production` que las consultas de introspección mediante `__schema` son rechazadas.
+
+### Qué cambiaría en un proyecto real
+Se centralizaría el registro de errores en un sistema de observabilidad privado, con identificadores de correlación para investigar fallos sin revelar detalles internos al cliente. También se mantendrían deshabilitadas la introspección y las sugerencias de detalles del esquema en producción.
