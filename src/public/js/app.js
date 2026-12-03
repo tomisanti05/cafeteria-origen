@@ -1,5 +1,5 @@
 /* =============================================================================
-   Cafetería Origen — lógica del sitio público
+  Cafetería Origen — lógica del sitio público
    ============================================================================= */
 (function () {
   'use strict';
@@ -289,33 +289,53 @@
   }
 
   /* --------------------------------------------------------------- reseñas */
-  function cargarReseñas() {
-    return api('/comentarios').then(function (resp) {
-      var cont = $('#lista-resenas');
-      limpiar(cont);
+  
+function cargarReseñas() {
+  return consultar(`
+    query {
+      resenas {
+        id
+        autor
+        texto
+        puntaje
+        creadaEn
+      }
+    }
+  `).then(function (data) {
+    var cont = $('#lista-resenas');
+    limpiar(cont);
 
-      if (!resp.ok || !resp.data.comentarios || resp.data.comentarios.length === 0) {
-        cont.appendChild(crear('p', 'empty', 'Todavía no hay reseñas. ¡Sé el primero!'));
-        return;
+    if (!data.resenas || data.resenas.length === 0) {
+      cont.appendChild(crear('p', 'empty', 'Todavía no hay reseñas. ¡Sé el primero!'));
+      return;
+    }
+
+    data.resenas.forEach(function (resena) {
+      var articulo = crear('article', 'review');
+
+      var cabecera = crear('div', 'review-head');
+      cabecera.appendChild(crear('span', 'review-author', resena.autor));
+
+      var estrellas = '';
+      var cantidad = Math.floor(Math.max(0, Math.min(5, Number(resena.puntaje) || 0)));
+
+      for (var i = 0; i < cantidad; i++) {
+        estrellas += '★';
       }
 
-      resp.data.comentarios.forEach(function (c) {
-        var articulo = crear('article', 'review');
+      cabecera.appendChild(crear('span', 'review-stars', estrellas));
+      articulo.appendChild(cabecera);
 
-        var cabecera = crear('div', 'review-head');
-        cabecera.appendChild(crear('span', 'review-author', c.autor));
-
-        var estrellas = '';
-        var cantidad = Math.floor(Math.max(0, Math.min(5, Number(c.calificacion) || 0)));
-        for (var i = 0; i < cantidad; i++) estrellas += '★';
-        cabecera.appendChild(crear('span', 'review-stars', estrellas));
-        articulo.appendChild(cabecera);
-
-        articulo.appendChild(crear('p', 'review-text', c.texto));
-        cont.appendChild(articulo);
-      });
+      articulo.appendChild(crear('p', 'review-text', resena.texto));
+      cont.appendChild(articulo);
     });
-  }
+  }).catch(function () {
+    var cont = $('#lista-resenas');
+    limpiar(cont);
+    cont.appendChild(crear('p', 'empty', 'No se pudieron cargar las reseñas.'));
+  });
+}
+
 
   function enviarReseña(evento) {
     evento.preventDefault();

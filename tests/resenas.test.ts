@@ -155,3 +155,169 @@
         assert.ok(data.crearResena.id);
         assert.ok(data.crearResena.creadaEn);
     });
+
+
+    test('CA-4: un usuario no autenticado no puede crear una reseña', async () => {
+        const respuesta = await apolloServer.executeOperation(
+        {
+            query: `
+            mutation CrearResena($texto: String!, $puntaje: Int!) {
+                crearResena(texto: $texto, puntaje: $puntaje) {
+                id
+                autor
+                }
+            }
+            `,
+            variables: {
+            texto: 'Reseña anónima',
+            puntaje: 4,
+            },
+        },
+        { contextValue: crearContextoPrueba(null) }
+        );
+
+        assert.equal(respuesta.body.kind, 'single');
+        assert.ok(respuesta.body.singleResult.errors);
+
+        assert.equal(
+        respuesta.body.singleResult.errors[0].extensions?.code,
+        'UNAUTHENTICATED'
+        );
+
+        const { rows } = await db.query<{ cantidad: string }>(
+        'SELECT COUNT(*) AS cantidad FROM comentarios WHERE texto = $1',
+        ['Reseña anónima']
+        );
+
+        assert.equal(Number(rows[0].cantidad), 0);
+    });
+
+
+    test('CA-5: rechaza una reseña con texto vacío', async () => {
+        const cliente: UsuarioSesion = {
+        id: 20,
+        username: 'cliente_test',
+        rol: 'cliente',
+        nombre: 'Cliente de prueba',
+        };
+
+        const respuesta = await apolloServer.executeOperation(
+        {
+            query: `
+            mutation CrearResena($texto: String!, $puntaje: Int!) {
+                crearResena(texto: $texto, puntaje: $puntaje) {
+                id
+                }
+            }
+            `,
+            variables: {
+            texto: '   ',
+            puntaje: 5,
+            },
+        },
+        { contextValue: crearContextoPrueba(cliente) }
+        );
+
+        assert.equal(respuesta.body.kind, 'single');
+        assert.equal(
+        respuesta.body.singleResult.errors?.[0].extensions?.code,
+        'BAD_USER_INPUT'
+        );
+    });
+
+
+    test('CA-6: rechaza una reseña con más de 500 caracteres', async () => {
+        const cliente: UsuarioSesion = {
+        id: 20,
+        username: 'cliente_test',
+        rol: 'cliente',
+        nombre: 'Cliente de prueba',
+        };
+
+        const respuesta = await apolloServer.executeOperation(
+        {
+            query: `
+            mutation CrearResena($texto: String!, $puntaje: Int!) {
+                crearResena(texto: $texto, puntaje: $puntaje) {
+                id
+                }
+            }
+            `,
+            variables: {
+            texto: 'A'.repeat(501),
+            puntaje: 5,
+            },
+        },
+        { contextValue: crearContextoPrueba(cliente) }
+        );
+
+        assert.equal(respuesta.body.kind, 'single');
+        assert.equal(
+        respuesta.body.singleResult.errors?.[0].extensions?.code,
+        'BAD_USER_INPUT'
+        );
+    });
+
+
+    test('CA-7: rechaza puntajes menores a 1 y mayores a 5', async () => {
+        const cliente: UsuarioSesion = {
+        id: 20,
+        username: 'cliente_test',
+        rol: 'cliente',
+        nombre: 'Cliente de prueba',
+        };
+
+        for (const puntaje of [0, 6]) {
+        const respuesta = await apolloServer.executeOperation(
+            {
+            query: `
+                mutation CrearResena($texto: String!, $puntaje: Int!) {
+                crearResena(texto: $texto, puntaje: $puntaje) {
+                    id
+                }
+                }
+            `,
+            variables: {
+                texto: 'Buen café',
+                puntaje,
+            },
+            },
+            { contextValue: crearContextoPrueba(cliente) }
+        );
+
+        assert.equal(respuesta.body.kind, 'single');
+        assert.equal(
+            respuesta.body.singleResult.errors?.[0].extensions?.code,
+            'BAD_USER_INPUT'
+        );
+        }
+    });
+
+        test('CA-8: rechaza un puntaje no entero', async () => {
+    const cliente: UsuarioSesion = {
+        id: 20,
+        username: 'cliente_test',
+        rol: 'cliente',
+        nombre: 'Cliente de prueba',
+    };
+
+    const respuesta = await apolloServer.executeOperation(
+        {
+        query: `
+            mutation CrearResena($texto: String!, $puntaje: Int!) {
+            crearResena(texto: $texto, puntaje: $puntaje) {
+                id
+            }
+            }
+        `,
+        variables: {
+            texto: 'Buen café',
+            puntaje: 3.5,
+        },
+        },
+        { contextValue: crearContextoPrueba(cliente) }
+    );
+
+    assert.equal(respuesta.body.kind, 'single');
+    assert.ok(respuesta.body.singleResult.errors);
+    });
