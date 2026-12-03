@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import path from 'path';
 
+
 /** Configuración de la aplicación. Los secretos salen del entorno. */
 export default {
   port: Number(process.env.PORT || 3000),

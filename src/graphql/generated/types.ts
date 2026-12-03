@@ -167,7 +167,7 @@ export type QueryReportePorOrigenArgs = {
 
 export type ReporteOrigen = {
   __typename?: 'ReporteOrigen';
-  facturado: Scalars['Int']['output'];
+  facturado: Scalars['Float']['output'];
   origen: Scalars['String']['output'];
   unidades: Scalars['Int']['output'];
 };
@@ -279,6 +279,7 @@ export type ResolversTypes = {
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   EstadoPedido: EstadoPedido;
   FiltroProductos: FiltroProductos;
+  Float: ResolverTypeWrapper<Scalars['Float']['output']>;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
   Int: ResolverTypeWrapper<Scalars['Int']['output']>;
   ItemPedido: ResolverTypeWrapper<ItemPedido>;
@@ -302,6 +303,7 @@ export type ResolversTypes = {
 export type ResolversParentTypes = {
   Boolean: Scalars['Boolean']['output'];
   FiltroProductos: FiltroProductos;
+  Float: Scalars['Float']['output'];
   ID: Scalars['ID']['output'];
   Int: Scalars['Int']['output'];
   ItemPedido: ItemPedido;
@@ -376,7 +378,7 @@ export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends Res
 };
 
 export type ReporteOrigenResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['ReporteOrigen'] = ResolversParentTypes['ReporteOrigen']> = {
-  facturado?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  facturado?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   origen?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   unidades?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;

@@ -4,6 +4,7 @@
     import type { Resolvers, Rol as RolGraphQL } from '../generated/types';
     import { exigirAdmin } from '../autorizacion';
     import * as usuariosService from '../../services/usuarios.service';
+    import * as reportesService from '../../services/reportes.service';
     import type { Rol as RolBD, Usuario } from '../../tipos';
 
     function mapearUsuario(usuario: Usuario) {
@@ -22,6 +23,12 @@
         const usuarios = await usuariosService.listar();
 
         return usuarios.map(mapearUsuario);
+        },
+
+        reportePorOrigen: async (_parent, { desde, hasta }, contexto) => {
+        exigirAdmin(contexto);
+
+        return reportesService.reportePorOrigen(desde, hasta);
         },
     },
 

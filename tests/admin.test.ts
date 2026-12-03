@@ -185,3 +185,46 @@
         );
     });
     });
+
+
+    test('un ADMIN puede consultar el reporte por origen', async () => {
+        const respuesta = await apolloServer.executeOperation(
+        {
+            query: `
+            query {
+                reportePorOrigen {
+                origen
+                unidades
+                facturado
+                }
+            }
+            `,
+        },
+        { contextValue: crearContextoPrueba(admin) }
+        );
+
+        assert.equal(respuesta.body.kind, 'single');
+        assert.equal(respuesta.body.singleResult.errors, undefined);
+    });
+
+    test('un usuario sin permisos no puede consultar el reporte', async () => {
+        const respuesta = await apolloServer.executeOperation(
+        {
+            query: `
+            query {
+                reportePorOrigen {
+                origen
+                unidades
+                facturado
+                }
+            }
+            `,
+        },
+        { contextValue: crearContextoPrueba(barista) }
+        );
+
+        assert.equal(
+        extraerErrores(respuesta)?.[0].extensions?.code,
+        'FORBIDDEN'
+        );
+    });
