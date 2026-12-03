@@ -16,4 +16,5 @@ export const resolvers: Resolvers = {
     ...adminResolvers.Mutation,
   },
   Pedido: pedidosResolvers.Pedido,
+  Mesa: pedidosResolvers.Mesa,
 };

@@ -2,12 +2,12 @@ import { GraphQLError } from 'graphql';
 import { z } from 'zod';
 
 import * as pedidosService from '../../services/pedidos.service';
-import * as catalogoService from '../../services/catalogo.service';
 import type { Pedido as PedidoDB, ProductoConPrecio } from '../../tipos';
 import type { ContextoGraphQL } from '../contexto';
 import type {
   EstadoPedido,
   ItemPedido,
+  Mesa,
   Pedido,
   Producto,
   Resolvers,
@@ -19,7 +19,8 @@ import {
   validarTransicionEstado,
 } from '../transiciones';
 import { validarLimiteLista } from '../seguridad';
-import { esquemaNuevoPedido, mensajeErrorNuevoPedido } from '../esquemas-pedido';
+import { esquemaNuevoPedido, mensajeErrorNuevoPedido, esquemaIdPedido } from '../esquemas-pedido';
+import { crearLoaders, claveMesa } from '../loaders';
 import { ErrorValidacion } from '../../validacion';
 
 const ROLES_PERSONAL = ['barista', 'mozo', 'admin'] as const;
@@ -96,8 +97,26 @@ function mapearPedido(pedido: PedidoDB): Pedido {
   };
 }
 
-export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido'> = {
+export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido' | 'Mesa'> = {
   Query: {
+    pedido: async (_parent, args) => {
+      const validado = esquemaIdPedido.safeParse(args);
+      if (!validado.success) {
+        throw new GraphQLError('El id del pedido debe ser un número entero positivo.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const pedido = await pedidosService.obtener(validado.data.id);
+      if (!pedido) {
+        throw new GraphQLError('El pedido indicado no existe.', {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+
+      return mapearPedido(pedido);
+    },
+
     pedidos: async (_parent, args, contexto) => {
       exigirPersonal(contexto);
 
@@ -202,13 +221,13 @@ export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido'> 
     mesa: (parent) => {
       return parent.mesa ?? null;
     },
-    items: async (parent) => {
-      const pedidoConItems = await pedidosService.obtenerConItems(Number(parent.id));
-      if (!pedidoConItems) return [];
+    items: async (parent, _args, contexto) => {
+      const loaders = contexto.loaders ?? crearLoaders();
+      const items = await loaders.itemsPorPedido.load(Number(parent.id));
 
       const resultado: ItemPedido[] = [];
-      for (const item of pedidoConItems.items) {
-        const prod = await catalogoService.obtener(item.producto_id);
+      for (const item of items) {
+        const prod = await loaders.productosPorId.load(item.producto_id);
         if (!prod) continue;
         resultado.push({
           producto: mapearProducto(prod),
@@ -217,6 +236,22 @@ export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido'> 
         });
       }
       return resultado;
+    },
+  },
+
+  Mesa: {
+    pedidos: async (parent, args, contexto) => {
+      const mesa = parent as Mesa;
+      const numero = Number(mesa.numero);
+      if (!Number.isInteger(numero) || numero <= 0) return [];
+
+      const loaders = contexto.loaders ?? crearLoaders();
+      const estado =
+        args.estado !== undefined && args.estado !== null
+          ? (args.estado as EstadoPedido)
+          : null;
+      const pedidos = await loaders.pedidosPorMesa.load(claveMesa(String(numero), estado));
+      return pedidos.map(mapearPedido);
     },
   },
 };

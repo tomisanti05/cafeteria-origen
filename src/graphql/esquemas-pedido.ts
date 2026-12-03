@@ -24,6 +24,11 @@ export const esquemaNuevoPedido = z.object({
   items: z.array(esquemaItem).min(1).max(MAX_ITEMS_PEDIDO),
 });
 
+/** Id de pedido: entero positivo que llega como ID (string) desde GraphQL. */
+export const esquemaIdPedido = z.object({
+  id: z.coerce.number().int().min(1).max(2147483647),
+});
+
 /** Traduce el primer problema de Zod a un mensaje legible para el cliente. */
 export function mensajeErrorNuevoPedido(issues: readonly z.ZodIssue[]): string {
   const issue = issues[0];

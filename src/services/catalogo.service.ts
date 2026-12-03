@@ -82,6 +82,17 @@ export async function obtener(id: Id): Promise<ProductoConPrecio | null> {
   return { ...rows[0], precio: calcularPrecio(rows[0]) };
 }
 
+/** Obtiene varios productos por id en una sola consulta. */
+export async function obtenerVarios(ids: readonly number[]): Promise<ProductoConPrecio[]> {
+  const idsValidos = ids.map((id) => entero(id, 'id', 1, 2147483647));
+  if (idsValidos.length === 0) return [];
+  const { rows } = await db.query<Producto>(
+    'SELECT * FROM productos WHERE id = ANY($1::int[])',
+    [idsValidos]
+  );
+  return rows.map((p) => ({ ...p, precio: calcularPrecio(p) }));
+}
+
 /** Crea un producto nuevo. */
 export async function crear(datos: DatosProductoEntrada): Promise<Producto> {
   const { rows } = await db.query<Producto>(
