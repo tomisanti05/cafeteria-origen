@@ -84,3 +84,43 @@ La configuración original de `formatError` conservaba el error original mediant
 
 ### Qué cambiaría en un proyecto real
 Se centralizaría el registro de errores en un sistema de observabilidad privado, con identificadores de correlación para investigar fallos sin revelar detalles internos al cliente. También se mantendrían deshabilitadas la introspección y las sugerencias de detalles del esquema en producción.
+
+---
+
+## Falla 30 — Autorización por campo ausente
+
+### Qué es
+`Query.pedidos` exige sesión del personal, pero la autorización vivía solo en la query raíz. Un campo sensible alcanzable desde una query pública, como `Mesa.pedidos` dentro de `pedido(id) { mesa { pedidos } }`, devolvía los pedidos privados de esa mesa a cualquier visitante sin sesión: la relación es una puerta lateral que esquiva el control de la raíz.
+
+### Cómo se observó en localhost
+Con la base corriendo en localhost, se creó un pedido con mesa y se envió por `POST /graphql` (sin cookie de sesión) la consulta `pedido(id) { mesa { pedidos { id estado } } }`. El servidor devolvió los pedidos de esa mesa, con sus estados, a un visitante anónimo.
+
+### Corrección
+- El resolver de campo `Mesa.pedidos` en `src/graphql/resolvers/pedidos.resolver.ts` ahora controla el rol con `exigirPersonal(contexto)` antes de resolver: sin sesión responde `UNAUTHENTICATED`, con rol `CLIENTE` responde `FORBIDDEN`, y `BARISTA`/`MOZO`/`ADMIN` acceden con el filtro de estado.
+- Un pedido sin mesa sigue siendo consultable por anónimos: el resolver de la mesa no se invoca cuando `mesa` es null.
+
+### Tests
+- `tests/seguridad.test.ts` (CA-1 a CA-4): anónimo rechazado, `CLIENTE` rechazado, personal aceptado, pedido sin mesa público.
+
+### Qué cambiaría en un proyecto real
+La autorización se controlaría por campo con una directiva tipo `@auth(rol: ...)` o un middleware de resolvers, y cada relación expuesta en el esquema se revisaría como superficie de acceso, no solo las querys raíz.
+
+---
+
+## Falla 32 — Tamaño de petición sin límite
+
+### Qué es
+GraphQL parsea el documento completo de cada petición. Sin límite de tamaño del body, un documento de varios megabytes (por ejemplo, relleno en las `variables`) satura el parser y la memoria del servidor: una denegación de servicio barata.
+
+### Cómo se observó en localhost
+Se armó en localhost un `POST /graphql` con una variable de relleno de 150 KB. Con el endpoint montado con `express.json({ limit: '100kb' })` en `src/app.ts`, el servidor rechaza el body con HTTP 413 y una respuesta JSON de error antes de llegar al parser de GraphQL; sin ese límite, el body se procesaría entero.
+
+### Corrección
+- `app.use('/graphql', express.json({ limit: '100kb' }), ...)` en `src/app.ts`: el body-parser corta bodies mayores a 100 KB con 413 y `manejadorErrores` responde JSON sin detalles internos.
+- El límite quedó fijado por tests para que no regrese.
+
+### Tests
+- `tests/seguridad.test.ts` (CA-5 y CA-6): body de 150 KB rechazado con 413 y respuesta limpia; body chico procesado normalmente.
+
+### Qué cambiaría en un proyecto real
+Se combinaría el límite de body con cuotas por operación (costo/complejidad), límites de tamaño en el proxy o WAF antes de que el tráfico llegue a la aplicación, y monitoreo de peticiones rechazadas por tamaño.

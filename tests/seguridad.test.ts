@@ -35,6 +35,7 @@ import { execFileSync } from 'node:child_process';
 
 import * as db from '../src/db';
 import { apolloServer } from '../src/app';
+import { crearLoaders } from '../src/graphql/loaders';
 import type { ContextoGraphQL } from '../src/graphql/contexto';
 import type { UsuarioSesion } from '../src/tipos';
 import type { Request, Response } from 'express';
@@ -930,4 +931,144 @@ describe('Seguridad · Falla 31 · Errores GraphQL', () => {
   );
 });
 
+});
+
+describe('Seguridad · Falla 30 · Autorización por campo', () => {
+  let idPedidoPrueba: string;
+
+  function contextoPrueba(usuario: UsuarioSesion | null): ContextoGraphQL {
+    return {
+      req: {} as unknown as Request,
+      res: {} as unknown as Response,
+      usuario,
+      sesion: usuario
+        ? { usuario, creadaEn: Date.now(), expiraEn: Date.now() + 30 * 60 * 1000 }
+        : null,
+      loaders: crearLoaders(),
+    };
+  }
+
+  const cliente: UsuarioSesion = { id: 20, username: 'cliente_test', rol: 'cliente', nombre: 'Cliente' };
+  const barista: UsuarioSesion = { id: 10, username: 'barista_test', rol: 'barista', nombre: 'Barista' };
+
+  const QUERY_PEDIDO_CON_MESA = `
+    query VerPedido($id: ID!) {
+      pedido(id: $id) {
+        estado
+        mesa {
+          numero
+          pedidos { id estado }
+        }
+      }
+    }
+  `;
+
+  before(async () => {
+    await db.query(
+      `INSERT INTO pedidos (mesa, cliente, estado, total)
+       VALUES ('9', $1, 'abierto', 100), ('9', $1, 'listo', 200)`,
+      [MARCA_PRUEBA]
+    );
+    const { rows } = await db.query<{ id: number }>(
+      `SELECT id FROM pedidos WHERE mesa = '9' AND cliente = $1
+       ORDER BY id ASC LIMIT 1`,
+      [MARCA_PRUEBA]
+    );
+    idPedidoPrueba = String(rows[0].id);
+  });
+
+  after(async () => {
+    await db.query('DELETE FROM pedidos WHERE cliente = $1', [MARCA_PRUEBA]);
+  });
+
+  test('CA-1: un visitante anónimo NO ve los pedidos de una mesa desde pedido(id)', async () => {
+    const res = await agente().post('/graphql').send({
+      query: QUERY_PEDIDO_CON_MESA,
+      variables: { id: idPedidoPrueba },
+    });
+
+    const errores = res.body.errors || [];
+    assert.ok(errores.length > 0, 'La query pública devolvió los pedidos de la mesa sin sesión.');
+    assert.equal(errores[0].extensions?.code, 'UNAUTHENTICATED');
+    assert.ok(
+      !res.body.data?.pedido?.mesa?.pedidos,
+      'La respuesta filtró los pedidos privados de la mesa.'
+    );
+  });
+
+  test('CA-2: un CLIENTE logueado tampoco los ve', async () => {
+    const res = await apolloServer.executeOperation(
+      { query: QUERY_PEDIDO_CON_MESA, variables: { id: idPedidoPrueba } },
+      { contextValue: contextoPrueba(cliente) }
+    );
+    assert.equal(res.body.kind, 'single');
+    const errores = res.body.singleResult.errors || [];
+    assert.ok(errores.length > 0, 'Un cliente logueado accedió a los pedidos de la mesa.');
+    assert.equal(errores[0].extensions?.code, 'FORBIDDEN');
+  });
+
+  test('CA-3: el personal sí consulta los pedidos de la mesa', async () => {
+    for (const usuario of [barista]) {
+      const res = await apolloServer.executeOperation(
+        { query: QUERY_PEDIDO_CON_MESA, variables: { id: idPedidoPrueba } },
+        { contextValue: contextoPrueba(usuario) }
+      );
+      assert.equal(res.body.kind, 'single');
+      assert.equal(res.body.singleResult.errors, undefined);
+      const mesa = (res.body.singleResult.data as {
+        pedido: { mesa: { pedidos: Array<{ estado: string }> } | null } | null;
+      }).pedido?.mesa;
+      assert.equal(mesa?.pedidos.length, 2);
+    }
+  });
+
+  test('CA-4: un pedido sin mesa sigue siendo consultable por anónimos', async () => {
+    const res = await agente().post('/graphql').send({
+      query: `
+        mutation Crear($input: NuevoPedidoInput!) {
+          crearPedido(input: $input) { id }
+        }
+      `,
+      variables: {
+        input: { items: [{ productoId: '1', cantidad: 1 }] },
+      },
+    });
+    const id = res.body.data?.crearPedido?.id as string | undefined;
+    assert.ok(id, 'No se pudo crear el pedido para retirar.');
+
+    const resPedido = await agente().post('/graphql').send({
+      query: `
+        query PedidoSinMesa($id: ID!) {
+          pedido(id: $id) { estado mesa { numero } }
+        }
+      `,
+      variables: { id },
+    });
+    assert.equal(resPedido.body.errors, undefined);
+    assert.equal(resPedido.body.data?.pedido?.mesa, null);
+  });
+});
+
+describe('Seguridad · Falla 32 · Límite de tamaño del body', () => {
+  test('CA-5: un body mayor a 100 KB se rechaza con 413', async () => {
+    const res = await agente().post('/graphql').send({
+      query: 'query Relleno($x: String) { yo { id } }',
+      variables: { x: 'a'.repeat(150 * 1024) },
+    });
+
+    assert.equal(res.status, 413, `Se esperaba 413 y llegó ${res.status}.`);
+    assert.ok(res.body && typeof res.body.error === 'string', 'La respuesta de error no es JSON limpia.');
+    const texto = JSON.stringify(res.body);
+    assert.ok(!/"stack"/i.test(texto), 'La respuesta del 413 expone el stack.');
+  });
+
+  test('CA-6: un body dentro del límite se procesa normalmente', async () => {
+    const res = await agente().post('/graphql').send({
+      query: 'query { yo { id } }',
+      variables: {},
+    });
+
+    assert.notEqual(res.status, 413);
+    assert.ok(res.body && 'data' in res.body, 'La consulta chica no se procesó.');
+  });
 });

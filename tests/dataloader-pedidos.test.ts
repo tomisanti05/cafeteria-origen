@@ -175,7 +175,7 @@ describe('DataLoader: pedidos sin N+1', () => {
         `,
         variables: { id: idPendiente },
       },
-      { contextValue: crearContextoPrueba(null) }
+      { contextValue: crearContextoPrueba(barista) }
     );
     assert.equal(res.body.kind, 'single');
     assert.equal(res.body.singleResult.errors, undefined);
@@ -242,7 +242,7 @@ describe('DataLoader: pedidos sin N+1', () => {
         `,
         variables: { id: idPendiente },
       },
-      { contextValue: crearContextoPrueba(null) }
+      { contextValue: crearContextoPrueba(barista) }
     );
     assert.equal(res.body.kind, 'single');
     assert.equal(res.body.singleResult.errors, undefined);
