@@ -45,7 +45,7 @@ import {
   MARCA_PRUEBA,
   limpiarDatosDePrueba,
 } from './helpers';
-import type { Pedido, PedidoItem, ProductoConPrecio } from '../src/tipos';
+import type { Pedido, ProductoConPrecio } from '../src/tipos';
 
 /** Cuerpo JSON de una petición. */
 type Cuerpo = Record<string, unknown>;
@@ -357,50 +357,76 @@ describe('Seguridad · Validación de entrada', () => {
 
   test('no se aceptan cantidades negativas', async () => {
     const producto = await productoPorNombre('Espresso Pocillo Colombia');
-    const res = await agente().post('/api/pedidos').send({
-      mesa: '1',
-      cliente: MARCA_PRUEBA,
-      items: [{ productoId: producto.id, cantidad: -5 }],
+    const { rows: antes } = await db.query<{ total: string }>(
+      'SELECT COUNT(*)::text AS total FROM pedidos'
+    );
+    const res = await agente().post('/graphql').send({
+      query: `
+        mutation SeguridadCantidadNegativa($input: NuevoPedidoInput!) {
+          crearPedido(input: $input) { id total }
+        }
+      `,
+      variables: {
+        input: {
+          mesaId: 1,
+          items: [{ productoId: String(producto.id), cantidad: -5 }],
+        },
+      },
     });
 
-    if (res.status === 201) {
-      assert.ok(
-        Number(res.body.total) >= 0,
-        `Se creó un pedido con total NEGATIVO (${res.body.total}): la cantidad no se valida en el servidor.`
-      );
-      const items: PedidoItem[] = res.body.items || [];
-      const cantidades = items.map((i) => Number(i.cantidad));
-      assert.ok(
-        cantidades.every((c) => c > 0),
-        `Se guardó una cantidad no positiva (${cantidades.join(', ')}).`
-      );
-    } else {
-      assert.ok(
-        res.status >= 400 && res.status < 500,
-        `La API respondió ${res.status} en vez de rechazar la entrada inválida (debería ser 4xx).`
-      );
-    }
+    const errores = res.body.errors || [];
+    assert.ok(errores.length > 0, 'La API aceptó una cantidad negativa.');
+    assert.equal(errores[0].extensions?.code, 'BAD_USER_INPUT');
+    assert.ok(
+      !/stack|SELECT|INSERT/i.test(JSON.stringify(res.body)),
+      'La respuesta del error expone detalles internos.'
+    );
+
+    const { rows: despues } = await db.query<{ total: string }>(
+      'SELECT COUNT(*)::text AS total FROM pedidos'
+    );
+    assert.equal(
+      Number(despues[0].total),
+      Number(antes[0].total),
+      'Se creó un pedido con cantidad negativa pese al rechazo.'
+    );
   });
 
   test('no se aceptan cantidades no numéricas', async () => {
     const producto = await productoPorNombre('Espresso Pocillo Colombia');
-    const res = await agente().post('/api/pedidos').send({
-      mesa: '1',
-      cliente: MARCA_PRUEBA,
-      items: [{ productoId: producto.id, cantidad: 'muchos' }],
+    const { rows: antes } = await db.query<{ total: string }>(
+      'SELECT COUNT(*)::text AS total FROM pedidos'
+    );
+    const res = await agente().post('/graphql').send({
+      query: `
+        mutation SeguridadCantidadTexto($input: NuevoPedidoInput!) {
+          crearPedido(input: $input) { id total }
+        }
+      `,
+      variables: {
+        input: {
+          mesaId: 1,
+          items: [{ productoId: String(producto.id), cantidad: 'muchos' }],
+        },
+      },
     });
 
-    if (res.status === 201) {
-      assert.ok(
-        Number.isFinite(Number(res.body.total)),
-        `Se creó un pedido con total inválido (${res.body.total}).`
-      );
-    } else {
-      assert.ok(
-        res.status >= 400 && res.status < 500,
-        `La API respondió ${res.status} (500 = el servidor no validó el tipo de la cantidad).`
-      );
-    }
+    const errores = res.body.errors || [];
+    assert.ok(errores.length > 0, 'La API aceptó una cantidad no numérica.');
+    assert.ok(
+      errores[0].extensions?.code === 'BAD_USER_INPUT' ||
+        errores[0].extensions?.code === 'GRAPHQL_VALIDATION_FAILED',
+      `La respuesta debería ser BAD_USER_INPUT o GRAPHQL_VALIDATION_FAILED, fue ${errores[0].extensions?.code}`
+    );
+
+    const { rows: despues } = await db.query<{ total: string }>(
+      'SELECT COUNT(*)::text AS total FROM pedidos'
+    );
+    assert.equal(
+      Number(despues[0].total),
+      Number(antes[0].total),
+      'Se creó un pedido con una cantidad inválida pese al rechazo.'
+    );
   });
 
   test('no se aceptan reseñas sin límite de longitud', async () => {
