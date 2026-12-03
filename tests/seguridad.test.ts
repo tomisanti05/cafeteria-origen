@@ -731,3 +731,64 @@ describe('Seguridad · Configuración y exposición de información', () => {
     assert.ok(headers['referrer-policy'], 'Falta la cabecera Referrer-Policy.');
   });
 });
+
+
+describe('Seguridad · Profundidad de consultas GraphQL', () => {
+  test('permite consultas de hasta 6 niveles', async () => {
+      const respuesta = await agente().post('/graphql').send({
+      query: `
+        query {
+          pedidos {
+            mesa {
+              pedidos {
+                mesa {
+                  pedidos {
+                    id
+                  }
+                }
+              }
+            }
+          }
+        }
+      `,
+    });
+
+    const errores = respuesta.body.errors;
+
+    assert.ok(
+      !errores?.some((error: { message: string }) =>
+  error.message.includes('profundidad máxima')
+)
+    );
+  });
+
+  test('rechaza consultas que superan los 6 niveles', async () => {
+    const respuesta = await agente().post('/graphql').send({
+  query: `
+        query {
+          pedidos {
+            mesa {
+              pedidos {
+                mesa {
+                  pedidos {
+                    mesa {
+                      pedidos {
+                        id
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      `,
+    });
+
+    const errores = respuesta.body.errors;
+
+    assert.ok(errores?.some((error: { message: string }) =>
+      error.message.includes('profundidad máxima')
+  ));
+});
+});
