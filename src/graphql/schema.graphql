@@ -72,7 +72,7 @@
     type ReporteOrigen {
     origen: String!
     unidades: Int!
-    facturado: Int!
+    facturado: Float!
     }
 
     input FiltroProductos {

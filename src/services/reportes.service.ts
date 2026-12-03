@@ -96,3 +96,66 @@ export async function ticketPromedio(): Promise<{ promedio: Numerico }> {
   );
   return rows[0];
 }
+
+export interface ReportePorOrigen {
+  origen: string;
+  unidades: number;
+  facturado: number;
+}
+
+/** Reporte de ventas agrupadas por origen y filtradas por fecha. */
+export async function reportePorOrigen(
+  desde?: string | null,
+  hasta?: string | null
+): Promise<ReportePorOrigen[]> {
+  const validarFecha = (valor: string | null | undefined, campo: string) => {
+    if (valor == null) return null;
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+      throw new Error(`${campo} debe tener formato YYYY-MM-DD.`);
+    }
+
+    const fecha = new Date(`${valor}T00:00:00.000Z`);
+
+    if (
+      Number.isNaN(fecha.getTime()) ||
+      fecha.toISOString().slice(0, 10) !== valor
+    ) {
+      throw new Error(`${campo} no es una fecha válida.`);
+    }
+
+    return valor;
+  };
+
+  const fechaDesde = validarFecha(desde, 'desde');
+  const fechaHasta = validarFecha(hasta, 'hasta');
+
+  if (fechaDesde && fechaHasta && fechaDesde > fechaHasta) {
+    throw new Error('La fecha desde no puede ser posterior a hasta.');
+  }
+
+  const { rows } = await db.query<{
+    origen: string;
+    unidades: Numerico;
+    facturado: Numerico;
+  }>(
+    `SELECT pr.variedad AS origen,
+            COALESCE(SUM(pi.cantidad), 0) AS unidades,
+            COALESCE(SUM(pi.cantidad * pi.precio_unitario), 0) AS facturado
+       FROM pedido_items pi
+       JOIN productos pr ON pr.id = pi.producto_id
+       JOIN pedidos pe ON pe.id = pi.pedido_id
+      WHERE pr.variedad IS NOT NULL
+        AND ($1::date IS NULL OR pe.creado_en >= $1::date)
+        AND ($2::date IS NULL OR pe.creado_en < ($2::date + INTERVAL '1 day'))
+      GROUP BY pr.variedad
+      ORDER BY pr.variedad`,
+    [fechaDesde, fechaHasta]
+  );
+
+  return rows.map((fila) => ({
+    origen: fila.origen,
+    unidades: Number(fila.unidades),
+    facturado: Number(fila.facturado),
+  }));
+}
