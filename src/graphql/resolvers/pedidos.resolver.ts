@@ -241,6 +241,8 @@ export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido' |
 
   Mesa: {
     pedidos: async (parent, args, contexto) => {
+      exigirPersonal(contexto);
+
       const mesa = parent as Mesa;
       const numero = Number(mesa.numero);
       if (!Number.isInteger(numero) || numero <= 0) return [];
