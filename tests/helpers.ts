@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import app from '../src/app';
 import * as db from '../src/db';
 import { inicializarBase } from '../src/inicializar';
+import { calcularPrecio } from '../src/catalogo';
 import type { ProductoConPrecio, Rol } from '../src/tipos';
 
 export { app };
@@ -110,11 +111,15 @@ export async function login(agenteHttp: Agente, username: string, password: stri
  * Se usa en los tests para no depender de los ids concretos.
  */
 export async function productoPorNombre(nombre: string): Promise<ProductoConPrecio> {
-  const res = await agente().get('/api/productos');
-  const productos: ProductoConPrecio[] = res.body.productos || [];
-  const encontrado = productos.find((p) => p.nombre === nombre);
+  // Migrado de REST (GET /api/productos) a una consulta directa a la base:
+  // la API ya no expone rutas REST de catálogo y los tests hablan con /graphql.
+  const { rows } = await db.query<ProductoConPrecio>(
+    'SELECT * FROM productos WHERE nombre = $1',
+    [nombre]
+  );
+  const encontrado = rows[0];
   if (!encontrado) throw new Error(`El producto "${nombre}" no está en el catálogo`);
-  return encontrado;
+  return { ...encontrado, precio: calcularPrecio(encontrado) };
 }
 
 /**

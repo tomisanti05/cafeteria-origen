@@ -34,6 +34,10 @@ import path from 'path';
 import { execFileSync } from 'node:child_process';
 
 import * as db from '../src/db';
+import { apolloServer } from '../src/app';
+import type { ContextoGraphQL } from '../src/graphql/contexto';
+import type { UsuarioSesion } from '../src/tipos';
+import type { Request, Response } from 'express';
 import {
   app,
   agente,
@@ -45,7 +49,7 @@ import {
   MARCA_PRUEBA,
   limpiarDatosDePrueba,
 } from './helpers';
-import type { Pedido, ProductoConPrecio } from '../src/tipos';
+import type { ProductoConPrecio } from '../src/tipos';
 
 /** Cuerpo JSON de una petición. */
 type Cuerpo = Record<string, unknown>;
@@ -195,17 +199,72 @@ describe('Seguridad · Inyección SQL', () => {
   });
 
   test('el filtro por mesa NO se puede ampliar con SQL', async () => {
-    const res = await agente().get(
-      `/api/pedidos?mesa=${encodeURIComponent("' OR '1'='1")}`
+    // Migrado de REST (GET /api/pedidos?mesa=) a Query.pedidos(mesaId).
+    // Se siembran pedidos en dos mesas y se verifica que el filtro acota:
+    // el valor viaja por variables al SQL parametrizado del servicio.
+    // El contexto se forja (como en cola-barra.test.ts) porque el login REST
+    // del helper aún no está migrado a GraphQL (le corresponde a Auth/Usuarios).
+    await db.query(
+      `INSERT INTO pedidos (mesa, cliente, estado, total)
+       VALUES ('4', $1, 'abierto', 100), ('5', $1, 'abierto', 100)`,
+      [MARCA_PRUEBA]
     );
-    const pedidos: Pedido[] = res.body.pedidos || [];
 
-    const otrasMesas = pedidos.filter((p) => !String(p.mesa).includes("' OR '1'='1"));
-    assert.equal(
-      otrasMesas.length,
-      0,
-      `El filtro por mesa devolvió ${pedidos.length} pedidos de otras mesas: el payload sigue inyectando SQL.`
-    );
+    try {
+      const usuario: UsuarioSesion = {
+        id: 1,
+        username: 'barista_sqli',
+        rol: 'barista',
+        nombre: 'Barista',
+      };
+      const contexto: ContextoGraphQL = {
+        req: {} as unknown as Request,
+        res: {} as unknown as Response,
+        usuario,
+        sesion: {
+          usuario,
+          creadaEn: Date.now(),
+          expiraEn: Date.now() + 30 * 60 * 1000,
+        },
+      };
+
+      const QUERY_FILTRO = `
+        query FiltroPorMesa($mesaId: Int) {
+          pedidos(mesaId: $mesaId) {
+            mesa { numero }
+          }
+        }
+      `;
+
+      const respuesta = await apolloServer.executeOperation(
+        { query: QUERY_FILTRO, variables: { mesaId: 4 } },
+        { contextValue: contexto }
+      );
+      assert.equal(respuesta.body.kind, 'single');
+      assert.equal(respuesta.body.singleResult.errors, undefined);
+      const pedidos = (respuesta.body.singleResult.data as {
+        pedidos: Array<{ mesa: { numero: number } | null }>;
+      }).pedidos;
+
+      assert.ok(pedidos.length > 0, 'Debería encontrar pedidos de la mesa 4.');
+      assert.ok(
+        pedidos.every((p) => p.mesa?.numero === 4),
+        `El filtro por mesa devolvió pedidos de otras mesas: el payload sigue inyectando SQL.`
+      );
+
+      // El payload clásico de inyección ya no siquiera pasa la validación
+      // de tipos: mesaId es Int y llega por variables, no interpolado.
+      const respuestaInyeccion = await apolloServer.executeOperation(
+        { query: QUERY_FILTRO, variables: { mesaId: "' OR '1'='1" } },
+        { contextValue: contexto }
+      );
+      assert.equal(respuestaInyeccion.body.kind, 'single');
+      const errores = respuestaInyeccion.body.singleResult.errors || [];
+      assert.ok(errores.length > 0, 'El payload de inyección debió ser rechazado.');
+      assert.equal(errores[0].extensions?.code, 'BAD_USER_INPUT');
+    } finally {
+      await db.query('DELETE FROM pedidos WHERE cliente = $1', [MARCA_PRUEBA]);
+    }
   });
 
   test('el reporte por origen NO filtra otras tablas con UNION', async () => {
