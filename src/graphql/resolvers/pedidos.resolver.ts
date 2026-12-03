@@ -19,6 +19,8 @@ import {
   validarTransicionEstado,
 } from '../transiciones';
 import { validarLimiteLista } from '../seguridad';
+import { esquemaNuevoPedido, mensajeErrorNuevoPedido } from '../esquemas-pedido';
+import { ErrorValidacion } from '../../validacion';
 
 const ROLES_PERSONAL = ['barista', 'mozo', 'admin'] as const;
 
@@ -122,6 +124,45 @@ export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido'> 
   },
 
   Mutation: {
+    crearPedido: async (_parent, args) => {
+      const validado = esquemaNuevoPedido.safeParse(args.input);
+      if (!validado.success) {
+        throw new GraphQLError(mensajeErrorNuevoPedido(validado.error.issues), {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      const items = validado.data.items.map((item) => ({
+        productoId: item.productoId,
+        cantidad: item.cantidad,
+      }));
+
+      try {
+        const pedido = await pedidosService.crear({
+          mesa: validado.data.mesaId === null || validado.data.mesaId === undefined
+            ? null
+            : String(validado.data.mesaId),
+          cliente: null,
+          items,
+        });
+
+        if (!pedido) {
+          throw new GraphQLError('No se pudo crear el pedido.', {
+            extensions: { code: 'INTERNAL_SERVER_ERROR' },
+          });
+        }
+
+        return mapearPedido(pedido);
+      } catch (err) {
+        if (err instanceof ErrorValidacion) {
+          throw new GraphQLError(err.message, {
+            extensions: { code: 'BAD_USER_INPUT' },
+          });
+        }
+        throw err;
+      }
+    },
+
     cambiarEstadoPedido: async (_parent, args, contexto) => {
       exigirPersonal(contexto);
 
