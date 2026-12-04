@@ -66,3 +66,31 @@ dataloader que consumen ese campo pasaron a usar contexto de personal, y la fall
 quedó cubierta con el test del body de 150 KB (413). El residuo de la base se
 borró y se identificó la causa (interacción entre suites) para no confundir futuras
 corridas.
+
+---
+
+## Entrada 3 — Administración GraphQL: usuarios, roles y reportes
+
+**Qué se le pidió.** Implementar y verificar las funcionalidades administrativas migradas a GraphQL: consulta de usuarios, cambio de roles, reportes y prueba de conexión. También se solicitó cubrir los permisos y los casos de error mediante pruebas.
+
+**Qué devolvió.** Asistencia para desarrollar los resolvers, revisar las operaciones GraphQL y preparar pruebas en `tests/admin.test.ts`.
+
+**Qué estaba mal o faltaba.** La cobertura inicial no contemplaba todos los casos límite, especialmente el intento de cambiar el rol de un usuario inexistente.
+
+**Cómo se detectó.** Durante la revisión de los casos de prueba se identificó que faltaba verificar el comportamiento ante un usuario inexistente.
+
+**Cómo se corrigió.** Se agregó un test para comprobar que el intento de modificar un usuario inexistente devuelve `NOT_FOUND`. La suite `tests/admin.test.ts` terminó con 10 pruebas aprobadas.
+
+---
+
+## Entrada 4 — Seguridad GraphQL: directiva @auth y manejo de errores
+
+**Qué se le pidió.** Implementar una directiva `@auth` para controlar el acceso a campos GraphQL según la sesión y el rol del usuario. También se solicitó probar los accesos permitidos y rechazados y verificar que los errores internos no filtraran información sensible.
+
+**Qué devolvió.** Una propuesta de implementación mediante `aplicarDirectivaAuth`, la integración de la directiva en el esquema GraphQL y pruebas automatizadas en `tests/auth-directive.test.ts`. También se trabajó en la extracción y prueba de `formatError`.
+
+**Qué estaba mal o era inseguro.** La directiva todavía no existía cuando se escribieron las pruebas. Además, la ausencia de controles a nivel de campo puede permitir acceder a información protegida mediante relaciones del esquema, situación relacionada con la falla 30 de seguridad GraphQL.
+
+**Cómo se detectó.** Primero, las pruebas fallaron porque no existía el módulo de la directiva (etapa RED). Después se verificaron los escenarios de usuario anónimo, usuario con rol insuficiente y administrador.
+
+**Cómo se corrigió.** Se implementó `aplicarDirectivaAuth` en `src/graphql/directivas/auth.ts`, se integró en `src/app.ts` y se incorporó `@auth` al esquema. Las cuatro pruebas de `tests/auth-directive.test.ts` pasaron. También se verificó `formatError` mediante cuatro pruebas unitarias para evitar la exposición de detalles internos.
