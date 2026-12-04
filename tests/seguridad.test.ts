@@ -706,49 +706,71 @@ describe('Seguridad · Autenticación y sesiones', () => {
 
 /* ====================== 6. INYECCIÓN DE COMANDOS ====================== */
 
-describe('Seguridad · Inyección de comandos', () => {
-  before(async () => {
-    await prepararBase();
-  });
+/* ====================== 6. INYECCIÓN DE COMANDOS ====================== */
 
-  after(async () => {
-    await limpiarDatosDePrueba();
-  });
+describe('Seguridad · Inyección de comandos GraphQL', () => {
+  const admin: UsuarioSesion = {
+    id: 9001,
+    username: 'admin_seguridad',
+    rol: 'admin',
+    nombre: 'Administrador',
+  };
 
-  test('el endpoint de conexión NO ejecuta el comando inyectado', async () => {
-    await crearUsuarioDePrueba('sec_cmd', 'Sec_Clave_2024!', 'admin');
-    const { cookies } = await autenticar('sec_cmd', 'Sec_Clave_2024!');
-    const info = await obtenerTokenCsrf(conSesion(cookies));
-    const http = conSesion(unirCookies(cookies, info ? info.cookies : ''));
+  function contextoAdmin(): ContextoGraphQL {
+    return {
+      req: {} as unknown as Request,
+      res: {} as unknown as Response,
+      usuario: admin,
+      sesion: {
+        usuario: admin,
+        creadaEn: Date.now(),
+        expiraEn: Date.now() + 30 * 60 * 1000,
+      },
+    };
+  }
 
-    const marcador = 'INYECCION_DETECTADA';
-    const res = await http
-      .post('/api/admin/probar-conexion', { host: `127.0.0.1; echo ${marcador}` })
-      .set('X-CSRF-Token', info ? info.token : '');
-
-    const salida = `${res.body.salida || ''}\n${res.body.error || ''}`;
-    assert.ok(
-      !salida.includes(marcador),
-      `El comando inyectado se ejecutó y devolvió "${marcador}". Usá spawn() con argumentos separados y shell:false, ` +
-        'y validá el host contra una lista blanca.'
+  test('probarConexion rechaza la inyección con punto y coma', async () => {
+    const respuesta = await apolloServer.executeOperation(
+      {
+        query: `
+          mutation {
+            probarConexion(host: "127.0.0.1; echo INYECCION_DETECTADA")
+          }
+        `,
+      },
+      { contextValue: contextoAdmin() }
     );
+
+    assert.equal(respuesta.body.kind, 'single');
+    assert.equal(respuesta.body.singleResult.errors, undefined);
+
+    const data = respuesta.body.singleResult.data as {
+      probarConexion: boolean;
+    };
+
+    assert.equal(data.probarConexion, false);
   });
 
-  test('el endpoint de conexión NO ejecuta un segundo comando encadenado', async () => {
-    await crearUsuarioDePrueba('sec_cmd2', 'Sec_Clave_2024!', 'admin');
-    const { cookies } = await autenticar('sec_cmd2', 'Sec_Clave_2024!');
-    const info = await obtenerTokenCsrf(conSesion(cookies));
-    const http = conSesion(unirCookies(cookies, info ? info.cookies : ''));
-
-    const res = await http
-      .post('/api/admin/probar-conexion', { host: '127.0.0.1 && id' })
-      .set('X-CSRF-Token', info ? info.token : '');
-
-    const salida = `${res.body.salida || ''}\n${res.body.error || ''}`;
-    assert.ok(
-      !salida.includes('uid='),
-      `El comando "id" se ejecutó dentro del servidor: ${salida}`
+  test('probarConexion rechaza la inyección con &&', async () => {
+    const respuesta = await apolloServer.executeOperation(
+      {
+        query: `
+          mutation {
+            probarConexion(host: "127.0.0.1 && id")
+          }
+        `,
+      },
+      { contextValue: contextoAdmin() }
     );
+
+    assert.equal(respuesta.body.kind, 'single');
+    assert.equal(respuesta.body.singleResult.errors, undefined);
+
+    const data = respuesta.body.singleResult.data as {
+      probarConexion: boolean;
+    };
+
+    assert.equal(data.probarConexion, false);
   });
 });
 

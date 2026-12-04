@@ -24,6 +24,12 @@ export type EstadoPedido =
   | 'LISTO'
   | 'PENDIENTE';
 
+export type Facturacion = {
+  __typename?: 'Facturacion';
+  facturado: Scalars['Float']['output'];
+  pedidos: Scalars['Int']['output'];
+};
+
 export type FiltroProductos = {
   origen?: InputMaybe<Scalars['String']['input']>;
   precioMax?: InputMaybe<Scalars['Int']['input']>;
@@ -126,15 +132,27 @@ export type Producto = {
   variedad?: Maybe<Variedad>;
 };
 
+export type ProductoMasVendido = {
+  __typename?: 'ProductoMasVendido';
+  id: Scalars['ID']['output'];
+  nombre: Scalars['String']['output'];
+  tipo: Scalars['String']['output'];
+  unidades: Scalars['Int']['output'];
+};
+
 export type Query = {
   __typename?: 'Query';
+  facturacion: Facturacion;
+  masVendido?: Maybe<ProductoMasVendido>;
   pedido?: Maybe<Pedido>;
   pedidos: Array<Pedido>;
   producto?: Maybe<Producto>;
   productos: Array<Producto>;
   reportePorOrigen: Array<ReporteOrigen>;
   resenas: Array<Resena>;
+  ticketPromedio: TicketPromedio;
   usuarios: Array<Usuario>;
+  ventasPorVariedad: Array<VentaPorVariedad>;
   yo?: Maybe<Usuario>;
 };
 
@@ -165,6 +183,11 @@ export type QueryReportePorOrigenArgs = {
   hasta?: InputMaybe<Scalars['String']['input']>;
 };
 
+
+export type QueryVentasPorVariedadArgs = {
+  variedad: Scalars['String']['input'];
+};
+
 export type ReporteOrigen = {
   __typename?: 'ReporteOrigen';
   facturado: Scalars['Float']['output'];
@@ -187,6 +210,11 @@ export type Rol =
   | 'CLIENTE'
   | 'MOZO';
 
+export type TicketPromedio = {
+  __typename?: 'TicketPromedio';
+  promedio: Scalars['Float']['output'];
+};
+
 export type TipoProducto =
   | 'EXPRESO'
   | 'FILTRADO'
@@ -203,6 +231,14 @@ export type Variedad = {
   __typename?: 'Variedad';
   descripcion: Scalars['String']['output'];
   nombre: Scalars['String']['output'];
+};
+
+export type VentaPorVariedad = {
+  __typename?: 'VentaPorVariedad';
+  nombre: Scalars['String']['output'];
+  total: Scalars['Float']['output'];
+  unidades: Scalars['Int']['output'];
+  variedad?: Maybe<Scalars['String']['output']>;
 };
 
 
@@ -278,6 +314,7 @@ export type DirectiveResolverFn<TResult = {}, TParent = {}, TContext = {}, TArgs
 export type ResolversTypes = {
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   EstadoPedido: EstadoPedido;
+  Facturacion: ResolverTypeWrapper<Facturacion>;
   FiltroProductos: FiltroProductos;
   Float: ResolverTypeWrapper<Scalars['Float']['output']>;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
@@ -289,19 +326,23 @@ export type ResolversTypes = {
   NuevoPedidoInput: NuevoPedidoInput;
   Pedido: ResolverTypeWrapper<Pedido>;
   Producto: ResolverTypeWrapper<Producto>;
+  ProductoMasVendido: ResolverTypeWrapper<ProductoMasVendido>;
   Query: ResolverTypeWrapper<{}>;
   ReporteOrigen: ResolverTypeWrapper<ReporteOrigen>;
   Resena: ResolverTypeWrapper<Resena>;
   Rol: Rol;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
+  TicketPromedio: ResolverTypeWrapper<TicketPromedio>;
   TipoProducto: TipoProducto;
   Usuario: ResolverTypeWrapper<Usuario>;
   Variedad: ResolverTypeWrapper<Variedad>;
+  VentaPorVariedad: ResolverTypeWrapper<VentaPorVariedad>;
 };
 
 /** Mapping between all available schema types and the resolvers parents */
 export type ResolversParentTypes = {
   Boolean: Scalars['Boolean']['output'];
+  Facturacion: Facturacion;
   FiltroProductos: FiltroProductos;
   Float: Scalars['Float']['output'];
   ID: Scalars['ID']['output'];
@@ -313,12 +354,21 @@ export type ResolversParentTypes = {
   NuevoPedidoInput: NuevoPedidoInput;
   Pedido: Pedido;
   Producto: Producto;
+  ProductoMasVendido: ProductoMasVendido;
   Query: {};
   ReporteOrigen: ReporteOrigen;
   Resena: Resena;
   String: Scalars['String']['output'];
+  TicketPromedio: TicketPromedio;
   Usuario: Usuario;
   Variedad: Variedad;
+  VentaPorVariedad: VentaPorVariedad;
+};
+
+export type FacturacionResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Facturacion'] = ResolversParentTypes['Facturacion']> = {
+  facturado?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  pedidos?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 };
 
 export type ItemPedidoResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['ItemPedido'] = ResolversParentTypes['ItemPedido']> = {
@@ -366,14 +416,26 @@ export type ProductoResolvers<ContextType = ContextoGraphQL, ParentType extends 
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 };
 
+export type ProductoMasVendidoResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['ProductoMasVendido'] = ResolversParentTypes['ProductoMasVendido']> = {
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tipo?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unidades?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+};
+
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
+  facturacion?: Resolver<ResolversTypes['Facturacion'], ParentType, ContextType>;
+  masVendido?: Resolver<Maybe<ResolversTypes['ProductoMasVendido']>, ParentType, ContextType>;
   pedido?: Resolver<Maybe<ResolversTypes['Pedido']>, ParentType, ContextType, RequireFields<QueryPedidoArgs, 'id'>>;
   pedidos?: Resolver<Array<ResolversTypes['Pedido']>, ParentType, ContextType, Partial<QueryPedidosArgs>>;
   producto?: Resolver<Maybe<ResolversTypes['Producto']>, ParentType, ContextType, RequireFields<QueryProductoArgs, 'id'>>;
   productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType, Partial<QueryProductosArgs>>;
   reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;
   resenas?: Resolver<Array<ResolversTypes['Resena']>, ParentType, ContextType>;
+  ticketPromedio?: Resolver<ResolversTypes['TicketPromedio'], ParentType, ContextType>;
   usuarios?: Resolver<Array<ResolversTypes['Usuario']>, ParentType, ContextType>;
+  ventasPorVariedad?: Resolver<Array<ResolversTypes['VentaPorVariedad']>, ParentType, ContextType, RequireFields<QueryVentasPorVariedadArgs, 'variedad'>>;
   yo?: Resolver<Maybe<ResolversTypes['Usuario']>, ParentType, ContextType>;
 };
 
@@ -393,6 +455,11 @@ export type ResenaResolvers<ContextType = ContextoGraphQL, ParentType extends Re
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 };
 
+export type TicketPromedioResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['TicketPromedio'] = ResolversParentTypes['TicketPromedio']> = {
+  promedio?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+};
+
 export type UsuarioResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Usuario'] = ResolversParentTypes['Usuario']> = {
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   rol?: Resolver<ResolversTypes['Rol'], ParentType, ContextType>;
@@ -406,16 +473,28 @@ export type VariedadResolvers<ContextType = ContextoGraphQL, ParentType extends 
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 };
 
+export type VentaPorVariedadResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['VentaPorVariedad'] = ResolversParentTypes['VentaPorVariedad']> = {
+  nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  total?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  unidades?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  variedad?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+};
+
 export type Resolvers<ContextType = ContextoGraphQL> = {
+  Facturacion?: FacturacionResolvers<ContextType>;
   ItemPedido?: ItemPedidoResolvers<ContextType>;
   Mesa?: MesaResolvers<ContextType>;
   Mutation?: MutationResolvers<ContextType>;
   Pedido?: PedidoResolvers<ContextType>;
   Producto?: ProductoResolvers<ContextType>;
+  ProductoMasVendido?: ProductoMasVendidoResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   ReporteOrigen?: ReporteOrigenResolvers<ContextType>;
   Resena?: ResenaResolvers<ContextType>;
+  TicketPromedio?: TicketPromedioResolvers<ContextType>;
   Usuario?: UsuarioResolvers<ContextType>;
   Variedad?: VariedadResolvers<ContextType>;
+  VentaPorVariedad?: VentaPorVariedadResolvers<ContextType>;
 };
 

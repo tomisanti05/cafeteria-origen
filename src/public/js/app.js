@@ -440,28 +440,43 @@ function cargarReseñas() {
 }
 
 
-  function enviarReseña(evento) {
-    evento.preventDefault();
-    var feedback = $('#resena-feedback');
-    feedback.className = 'form-feedback';
-    feedback.textContent = 'Publicando…';
+  
+function enviarReseña(evento) {
+  evento.preventDefault();
 
-    postJSON('/comentarios', {
-      autor: $('#resena-autor').value,
-      texto: $('#resena-texto').value,
-      calificacion: Number($('#resena-calificacion').value),
-    }).then(function (resp) {
-      if (!resp.ok) {
-        feedback.className = 'form-feedback is-error';
-        feedback.textContent = 'No se pudo publicar: ' + (resp.data.error || 'error desconocido');
-        return;
+  var feedback = $('#resena-feedback');
+  feedback.className = 'form-feedback';
+  feedback.textContent = 'Publicando…';
+
+  window.consultar(
+    `mutation CrearResena($texto: String!, $puntaje: Int!) {
+      crearResena(texto: $texto, puntaje: $puntaje) {
+        id
+        autor
+        texto
+        puntaje
+        creadaEn
       }
+    }`,
+    {
+      texto: $('#resena-texto').value,
+      puntaje: Number($('#resena-calificacion').value),
+    }
+  )
+    .then(function () {
       feedback.className = 'form-feedback is-ok';
       feedback.textContent = '¡Gracias por tu reseña!';
       $('#form-resena').reset();
       cargarReseñas();
+    })
+    .catch(function (error) {
+      feedback.className = 'form-feedback is-error';
+      feedback.textContent =
+        'No se pudo publicar: ' +
+        (error.message || 'error desconocido');
     });
-  }
+}
+
 
   /* ------------------------------------------------------------- listeners */
   function init() {

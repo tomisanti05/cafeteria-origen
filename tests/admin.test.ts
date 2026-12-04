@@ -5,7 +5,7 @@
 
     import { apolloServer } from '../src/app';
     import * as db from '../src/db';
-    import { prepararBase } from './helpers';
+    import { prepararBase, crearUsuarioDePrueba } from './helpers';
     import type { ContextoGraphQL } from '../src/graphql/contexto';
     import type { UsuarioSesion } from '../src/tipos';
 
@@ -57,11 +57,15 @@
         "DELETE FROM usuarios WHERE username = 'admin_graphql_objetivo'"
         );
 
+        await crearUsuarioDePrueba(
+        'admin_graphql_objetivo',
+        'password_test',
+        'cliente'
+        );
+
         const { rows } = await db.query<{ id: number }>(
-        `INSERT INTO usuarios (username, password, rol, nombre)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id`,
-        ['admin_graphql_objetivo', 'password_test', 'cliente', 'Usuario objetivo']
+        'SELECT id FROM usuarios WHERE username = $1',
+        ['admin_graphql_objetivo']
         );
 
         usuarioObjetivoId = rows[0].id;
@@ -185,6 +189,28 @@
         );
     });
     });
+    
+    test('un ADMIN no puede cambiar el rol de un usuario inexistente', async () => {
+    const respuesta = await apolloServer.executeOperation(
+        {
+        query: `
+            mutation {
+            cambiarRol(usuarioId: "999999", rol: CLIENTE) {
+                id
+                usuario
+                rol
+            }
+            }
+        `,
+        },
+        { contextValue: crearContextoPrueba(admin) }
+    );
+
+    assert.equal(
+        extraerErrores(respuesta)?.[0].extensions?.code,
+        'NOT_FOUND'
+    );
+    });
 
 
     test('un ADMIN puede consultar el reporte por origen', async () => {
@@ -227,4 +253,40 @@
         extraerErrores(respuesta)?.[0].extensions?.code,
         'FORBIDDEN'
         );
+    });
+
+    test('un ADMIN puede probar un host permitido', async () => {
+    const respuesta = await apolloServer.executeOperation(
+        {
+        query: 'mutation { probarConexion(host: "localhost") }',
+        },
+        { contextValue: crearContextoPrueba(admin) }
+    );
+
+    assert.equal(respuesta.body.kind, 'single');
+    assert.equal(respuesta.body.singleResult.errors, undefined);
+
+    const data = respuesta.body.singleResult.data as {
+        probarConexion: boolean;
+    };
+
+    assert.equal(data.probarConexion, true);
+    });
+
+    test('probarConexion rechaza hosts fuera de la lista blanca', async () => {
+    const respuesta = await apolloServer.executeOperation(
+        {
+        query: 'mutation { probarConexion(host: "127.0.0.1; echo INYECCION") }',
+        },
+        { contextValue: crearContextoPrueba(admin) }
+    );
+
+    assert.equal(respuesta.body.kind, 'single');
+    assert.equal(respuesta.body.singleResult.errors, undefined);
+
+    const data = respuesta.body.singleResult.data as {
+        probarConexion: boolean;
+    };
+
+    assert.equal(data.probarConexion, false);
     });

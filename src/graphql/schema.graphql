@@ -18,6 +18,9 @@
     MOZO
     CLIENTE
     }
+    
+    directive @auth(rol: Rol) on FIELD_DEFINITION
+
 
     type Variedad {
     nombre: String!
@@ -75,6 +78,28 @@
     facturado: Float!
     }
 
+    type Facturacion {
+    facturado: Float!
+    pedidos: Int!
+    }
+
+    type TicketPromedio {
+    promedio: Float!
+    }
+
+    type ProductoMasVendido {
+    id: ID!
+    nombre: String!
+    tipo: String!
+    unidades: Int!
+    }
+
+    type VentaPorVariedad {
+    variedad: String
+    nombre: String!
+    unidades: Int!
+    total: Float!
+    }
     input FiltroProductos {
     tipo: TipoProducto
     origen: String
@@ -98,9 +123,13 @@
     pedido(id: ID!): Pedido
     pedidos(mesaId: Int, estado: EstadoPedido): [Pedido!]!
     resenas: [Resena!]!
-    reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
-    usuarios: [Usuario!]!
+    reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]! @auth(rol: ADMIN)
+    usuarios: [Usuario!]! @auth(rol: ADMIN)
     yo: Usuario
+    facturacion: Facturacion! @auth(rol: ADMIN)
+    ticketPromedio: TicketPromedio! @auth(rol: ADMIN)
+    masVendido: ProductoMasVendido @auth(rol: ADMIN)
+    ventasPorVariedad(variedad: String!): [VentaPorVariedad!]! @auth(rol: ADMIN)
     }
 
     type Mutation {
@@ -108,7 +137,7 @@
     logout: Boolean!
     crearPedido(input: NuevoPedidoInput!): Pedido!
     cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
-    crearResena(texto: String!, puntaje: Int!): Resena!
-    cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
-    probarConexion(host: String!): Boolean!
+    crearResena(texto: String!, puntaje: Int!): Resena! @auth
+    cambiarRol(usuarioId: ID!, rol: Rol!): Usuario! @auth(rol: ADMIN)
+    probarConexion(host: String!): Boolean! @auth(rol: ADMIN)
     }
