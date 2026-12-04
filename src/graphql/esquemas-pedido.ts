@@ -21,6 +21,7 @@ const esquemaItem = z.object({
 
 export const esquemaNuevoPedido = z.object({
   mesaId: z.number().int().min(1).max(MAX_MESA_ID).nullable().optional(),
+  cliente: z.string().trim().min(2).max(60).nullable().optional(),
   items: z.array(esquemaItem).min(1).max(MAX_ITEMS_PEDIDO),
 });
 
@@ -43,6 +44,9 @@ export function mensajeErrorNuevoPedido(issues: readonly z.ZodIssue[]): string {
     }
     if (parte === 'mesaId') {
       return `La mesa debe ser un número entre 1 y ${MAX_MESA_ID}.`;
+    }
+    if (parte === 'cliente') {
+      return 'El nombre del cliente debe tener entre 2 y 60 caracteres.';
     }
     if (parte === 'productoId') {
       return 'El producto indicado no es válido.';

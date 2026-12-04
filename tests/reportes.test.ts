@@ -1,45 +1,86 @@
 import { test, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { agente, prepararBase, postConToken, productoPorNombre } from './helpers';
+import {
+  agente,
+  consultar,
+  crearUsuarioDePrueba,
+  login,
+  prepararBase,
+  productoPorNombre,
+} from './helpers';
+
+async function iniciarAdmin() {
+  const admin = agente();
+  await crearUsuarioDePrueba('admin_reportes_test', 'ClaveSegura123', 'admin');
+  const sesion = await login(admin, 'admin_reportes_test', 'ClaveSegura123');
+  assert.equal(sesion.body.errors, undefined);
+  return admin;
+}
 
 describe('Reportes', () => {
   before(async () => {
     await prepararBase();
   });
 
-  test('GET /api/reportes/facturacion devuelve el total facturado', async () => {
-    const res = await agente().get('/api/reportes/facturacion');
-    assert.equal(res.status, 200);
-    assert.equal(typeof Number(res.body.facturado), 'number');
-    assert.equal(typeof Number(res.body.pedidos), 'number');
+  test('facturacion devuelve el total facturado', async () => {
+    const admin = await iniciarAdmin();
+    const res = await consultar(
+      admin,
+      `query Facturacion {
+        facturacion {
+          facturado
+          pedidos
+        }
+      }`
+    );
+
+    assert.equal(res.body.errors, undefined);
+    assert.equal(typeof res.body.data.facturacion.facturado, 'number');
+    assert.equal(typeof res.body.data.facturacion.pedidos, 'number');
   });
 
   test('la facturación crece al crear un pedido', async () => {
+    const admin = await iniciarAdmin();
     const brasil = await productoPorNombre('Espresso Pocillo Brasil'); // $5020
-    const antes = await agente().get('/api/reportes/facturacion');
 
-    const pedido = await postConToken(agente(), '/api/pedidos', {
-      mesa: '9',
-      cliente: 'Test',
-      items: [{ productoId: brasil.id, cantidad: 2 }],
-    });
-
-    assert.equal(pedido.status, 201, `el pedido no se creó (status ${pedido.status})`);
-    assert.equal(
-      Number(pedido.body.total),
-      5020 * 2,
-      `el total del pedido está mal calculado (${pedido.body.total})`
+    const antes = await consultar(
+      admin,
+      `query Facturacion { facturacion { facturado } }`
     );
 
-    const despues = await agente().get('/api/reportes/facturacion');
-    const antesTotal = Number(antes.body.facturado);
-    const despuesTotal = Number(despues.body.facturado);
+    const pedido = await consultar(
+      agente(),
+      `mutation CrearPedido($input: NuevoPedidoInput!) {
+        crearPedido(input: $input) {
+          total
+        }
+      }`,
+      {
+        input: {
+          mesaId: 9,
+          cliente: 'Test',
+          items: [{ productoId: brasil.id, cantidad: 2 }],
+        },
+      }
+    );
 
-    // Si la base tiene algún pedido corrupto (total `NaN`, typicalo de haber
-    // explotado la validación a mano antes de corregirla), cualquier `SUM`
-    // devuelve `NaN` y la comparación no tiene sentido. En ese caso el pedido
-    // que este test acaba de crear ya quedó verificado arriba.
-    // Para limpiar la base: `docker compose down -v && docker compose up -d`.
+    assert.equal(pedido.body.errors, undefined, 'el pedido no se creó');
+    assert.equal(
+      pedido.body.data.crearPedido.total,
+      5020 * 2,
+      `el total del pedido está mal calculado (${pedido.body.data.crearPedido.total})`
+    );
+
+    const despues = await consultar(
+      admin,
+      `query Facturacion { facturacion { facturado } }`
+    );
+
+    const antesTotal = Number(antes.body.data.facturacion.facturado);
+    const despuesTotal = Number(despues.body.data.facturacion.facturado);
+
+    // Si la base tiene algún pedido corrupto, el pedido recién creado ya quedó
+    // verificado arriba. Para limpiar la base: `docker compose down -v`.
     if (!Number.isFinite(antesTotal) || !Number.isFinite(despuesTotal)) return;
 
     assert.ok(
@@ -48,25 +89,62 @@ describe('Reportes', () => {
     );
   });
 
-  test('GET /api/reportes/cantidad-vendida agrupa por tipo', async () => {
-    const res = await agente().get('/api/reportes/cantidad-vendida');
-    assert.equal(res.status, 200);
-    assert.equal(typeof res.body.cantidadVendida, 'object');
-  });
+  test('cantidadVendidaPorTipo agrupa por tipo', async () => {
+    const admin = await iniciarAdmin();
+    const res = await consultar(
+      admin,
+      `query CantidadVendida {
+        cantidadVendidaPorTipo {
+          tipo
+          cantidad
+        }
+      }`
+    );
 
-  test('GET /api/reportes/mas-vendido devuelve el producto más vendido', async () => {
-    const res = await agente().get('/api/reportes/mas-vendido');
-    assert.equal(res.status, 200);
-    if (res.body.producto) {
-      assert.ok(res.body.producto.nombre);
-      assert.ok(Number(res.body.producto.unidades) >= 0);
+    assert.equal(res.body.errors, undefined);
+    assert.ok(Array.isArray(res.body.data.cantidadVendidaPorTipo));
+    for (const fila of res.body.data.cantidadVendidaPorTipo) {
+      assert.equal(typeof fila.tipo, 'string');
+      assert.equal(typeof fila.cantidad, 'number');
     }
   });
 
-  test('GET /api/reportes/ventas-por-variedad filtra por origen', async () => {
-    const res = await agente().get('/api/reportes/ventas-por-variedad?variedad=Brasil');
-    assert.equal(res.status, 200);
-    assert.ok(Array.isArray(res.body.ventas));
+  test('masVendido devuelve el producto más vendido', async () => {
+    const admin = await iniciarAdmin();
+    const res = await consultar(
+      admin,
+      `query MasVendido {
+        masVendido {
+          id
+          nombre
+          unidades
+        }
+      }`
+    );
+
+    assert.equal(res.body.errors, undefined);
+    if (res.body.data.masVendido) {
+      assert.ok(res.body.data.masVendido.nombre);
+      assert.ok(res.body.data.masVendido.unidades >= 0);
+    }
+  });
+
+  test('ventasPorVariedad filtra por origen', async () => {
+    const admin = await iniciarAdmin();
+    const res = await consultar(
+      admin,
+      `query VentasPorVariedad($variedad: String!) {
+        ventasPorVariedad(variedad: $variedad) {
+          nombre
+          unidades
+          total
+        }
+      }`,
+      { variedad: 'Brasil' }
+    );
+
+    assert.equal(res.body.errors, undefined);
+    assert.ok(Array.isArray(res.body.data.ventasPorVariedad));
   });
 });
 

@@ -68,6 +68,16 @@
         }));
         },
 
+        cantidadVendidaPorTipo: async (_parent, _args, contexto) => {
+        exigirAdmin(contexto);
+        const resultado = await reportesService.cantidadVendidaPorTipo();
+
+        return Object.entries(resultado).map(([tipo, cantidad]) => ({
+            tipo,
+            cantidad: Number(cantidad),
+        }));
+        },
+
     },
 
     Mutation: {

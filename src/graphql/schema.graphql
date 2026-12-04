@@ -52,6 +52,7 @@
     type Pedido {
     id: ID!
     mesa: Mesa
+    cliente: String
     estado: EstadoPedido!
     items: [ItemPedido!]!
     total: Int!
@@ -101,6 +102,11 @@
     unidades: Int!
     total: Float!
     }
+
+    type CantidadVendidaPorTipo {
+    tipo: String!
+    cantidad: Int!
+    }
     input FiltroProductos {
     tipo: TipoProducto
     origen: String
@@ -115,6 +121,7 @@
 
     input NuevoPedidoInput {
     mesaId: Int
+    cliente: String
     items: [ItemPedidoInput!]!
     }
 
@@ -131,6 +138,7 @@
     ticketPromedio: TicketPromedio! @auth(rol: ADMIN)
     masVendido: ProductoMasVendido @auth(rol: ADMIN)
     ventasPorVariedad(variedad: String!): [VentaPorVariedad!]! @auth(rol: ADMIN)
+    cantidadVendidaPorTipo: [CantidadVendidaPorTipo!]! @auth(rol: ADMIN)
     }
 
     type Mutation {

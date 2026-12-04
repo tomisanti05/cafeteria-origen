@@ -66,6 +66,7 @@ function mapearPedido(pedido: PedidoDB): Pedido {
   return {
     id: String(pedido.id),
     mesa,
+    cliente: pedido.cliente,
     estado: estadoSqlAGraphQL(pedido.estado),
     items: [],
     total: Math.round(Number(pedido.total)),
@@ -140,7 +141,7 @@ export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido' |
           mesa: validado.data.mesaId === null || validado.data.mesaId === undefined
             ? null
             : String(validado.data.mesaId),
-          cliente: null,
+          cliente: validado.data.cliente ?? null,
           items,
         });
 
