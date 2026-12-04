@@ -8,6 +8,7 @@
     import * as reportesService from '../../services/reportes.service';
     import type { Rol as RolBD } from '../../tipos';
     import { mapearUsuario } from '../mapeadores';
+    import { ErrorValidacion } from '../../validacion';
 
     export const adminResolvers: Pick<Resolvers, 'Query' | 'Mutation'> = {
     Query: {
@@ -59,13 +60,23 @@
 
         ventasPorVariedad: async (_parent, { variedad }, contexto) => {
         exigirAdmin(contexto);
-        const resultados = await reportesService.ventasPorVariedad(variedad);
 
-        return resultados.map((venta) => ({
-            ...venta,
-            unidades: Number(venta.unidades),
-            total: Number(venta.total),
-        }));
+        try {
+            const resultados = await reportesService.ventasPorVariedad(variedad);
+
+            return resultados.map((venta) => ({
+                ...venta,
+                unidades: Number(venta.unidades),
+                total: Number(venta.total),
+            }));
+        } catch (err) {
+            if (err instanceof ErrorValidacion) {
+                throw new GraphQLError(err.message, {
+                    extensions: { code: 'BAD_USER_INPUT' },
+                });
+            }
+            throw err;
+        }
         },
 
         cantidadVendidaPorTipo: async (_parent, _args, contexto) => {
