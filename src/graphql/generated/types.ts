@@ -164,6 +164,7 @@ export type QueryPedidoArgs = {
 
 export type QueryPedidosArgs = {
   estado?: InputMaybe<EstadoPedido>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
   mesaId?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -175,6 +176,7 @@ export type QueryProductoArgs = {
 
 export type QueryProductosArgs = {
   filtro?: InputMaybe<FiltroProductos>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -223,6 +225,7 @@ export type TipoProducto =
 export type Usuario = {
   __typename?: 'Usuario';
   id: Scalars['ID']['output'];
+  nombre: Scalars['String']['output'];
   rol: Rol;
   usuario: Scalars['String']['output'];
 };
@@ -365,6 +368,12 @@ export type ResolversParentTypes = {
   VentaPorVariedad: VentaPorVariedad;
 };
 
+export type AuthDirectiveArgs = {
+  rol?: Maybe<Rol>;
+};
+
+export type AuthDirectiveResolver<Result, Parent, ContextType = ContextoGraphQL, Args = AuthDirectiveArgs> = DirectiveResolverFn<Result, Parent, ContextType, Args>;
+
 export type FacturacionResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Facturacion'] = ResolversParentTypes['Facturacion']> = {
   facturado?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   pedidos?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -462,6 +471,7 @@ export type TicketPromedioResolvers<ContextType = ContextoGraphQL, ParentType ex
 
 export type UsuarioResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Usuario'] = ResolversParentTypes['Usuario']> = {
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   rol?: Resolver<ResolversTypes['Rol'], ParentType, ContextType>;
   usuario?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
@@ -498,3 +508,6 @@ export type Resolvers<ContextType = ContextoGraphQL> = {
   VentaPorVariedad?: VentaPorVariedadResolvers<ContextType>;
 };
 
+export type DirectiveResolvers<ContextType = ContextoGraphQL> = {
+  auth?: AuthDirectiveResolver<any, any, ContextType>;
+};

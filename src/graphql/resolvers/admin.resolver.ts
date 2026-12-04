@@ -2,19 +2,12 @@
     import { GraphQLError } from 'graphql'; 
     import { lookup } from 'node:dns/promises';
 
-    import type { Resolvers, Rol as RolGraphQL } from '../generated/types';
+    import type { Resolvers } from '../generated/types';
     import { exigirAdmin } from '../autorizacion';
     import * as usuariosService from '../../services/usuarios.service';
     import * as reportesService from '../../services/reportes.service';
-    import type { Rol as RolBD, Usuario } from '../../tipos';
-
-    function mapearUsuario(usuario: Usuario) {
-    return {
-        id: String(usuario.id),
-        usuario: usuario.username,
-        rol: usuario.rol.toUpperCase() as RolGraphQL,
-    };
-    }
+    import type { Rol as RolBD } from '../../tipos';
+    import { mapearUsuario } from '../mapeadores';
 
     export const adminResolvers: Pick<Resolvers, 'Query' | 'Mutation'> = {
     Query: {
