@@ -82,6 +82,45 @@ docker compose exec app npm run test:todo      # todo junto
 docker compose exec app npm run check:security
 ```
 
+### Correr los tests E2E (Playwright)
+
+Los specs de `tests/e2e/` llaman `mutation { resetear }` y
+`mutation { sembrar }` para dejar la base en un estado conocido. Esas
+mutaciones solo se montan con `NODE_ENV=test` (`src/app.ts`), así que los
+E2E corren contra el mismo stack de Docker, con la app en modo test.
+
+**Prerrequisitos:** Docker Desktop corriendo y los navegadores de Playwright
+instalados en el host (`npx playwright install`, primera vez).
+
+Un solo comando desde la raíz del repo:
+
+```bash
+npm run e2e
+```
+
+Equivale a `docker compose -f docker-compose.yml -f docker-compose.e2e.yml
+up -d --build --wait && playwright test`: levanta la app con
+`NODE_ENV=test` (el override `docker-compose.e2e.yml` solo cambia el
+entorno del servicio `app`), espera el healthcheck reutilizando la misma
+base y red del stack de desarrollo, y corre la suite E2E completa contra
+`http://localhost:8080`.
+
+Además, al arrancar en modo test, la preparación del entorno
+(`src/inicializar.ts`) elimina de `usuarios` las filas residuales cuya
+contraseña no es un hash bcrypt (p. ej. la vieja `admin_graphql_objetivo`),
+con lo que `npm run test:seguridad` queda en verde **sin** destruir el
+volumen con `docker compose down -v`. Fuera de `NODE_ENV=test` esa limpieza
+es no-op: los datos de desarrollo nunca se tocan.
+
+**Volver al stack de desarrollo** (importante: no dejar la app en modo
+test):
+
+```bash
+docker compose up -d --build
+```
+
+Sin el override, el contenedor `app` se recrea con `NODE_ENV=development`.
+
 ### Menú React (opcional +10)
 
 El menú de mesa del TP3 migrado a GraphQL vive en `frontend/`, como app
