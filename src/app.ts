@@ -6,6 +6,8 @@ import helmet from 'helmet';
 import { ApolloServer } from '@apollo/server';
 import { expressMiddleware } from '@apollo/server/express4';
 import { NoSchemaIntrospectionCustomRule } from 'graphql';
+import { makeExecutableSchema } from '@graphql-tools/schema';
+import { aplicarDirectivaAuth } from './graphql/directivas/auth';
 import { formatError } from './graphql/format-error';
 
 import config from './config';
@@ -153,6 +155,13 @@ const resolversActivos = esTest
       },
     }
   : resolvers;
+
+  const schema = aplicarDirectivaAuth(
+  makeExecutableSchema({
+    typeDefs,
+    resolvers: resolversActivos,
+  })
+);
 
 export const apolloServer = new ApolloServer<ContextoGraphQL>({
   typeDefs,
