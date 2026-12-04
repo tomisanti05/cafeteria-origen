@@ -1,5 +1,50 @@
 # Seguridad en GraphQL — Cafetería Origen (Fallas 25–32)
 
+## Falla 25 — Introspección y Sandbox/Playground en producción
+
+### Qué es
+La introspección de GraphQL permite consultar `__schema` y reconstruir toda la API: tipos, campos, argumentos y relaciones. En producción facilita el reconocimiento del servidor y la búsqueda de campos sensibles. El problema se agrava si el endpoint también sirve Apollo Sandbox o GraphQL Playground, que exponen el esquema y permiten ejecutar operaciones desde el navegador.
+
+### Cómo se observó en localhost
+Con `NODE_ENV=production`, un `POST /graphql` con `{ __schema { queryType { name } } }` devolvía el nombre del tipo raíz. Además, un `GET /graphql` con `Accept: text/html` respondía `200` con el HTML de Apollo Sandbox y una CSP que cargaba recursos desde `apollo-server-landing-page.cdn.apollographql.com`.
+
+### Corrección
+- Se mantiene `NoSchemaIntrospectionCustomRule` en `validationRules` solo cuando `config.nodeEnv === 'production'` (`src/app.ts`).
+- Se agrega `ApolloServerPluginLandingPageDisabled` en producción, para no servir Sandbox ni Playground.
+- El endpoint `/graphql` acepta únicamente `POST`; cualquier otro método responde `405` con `extensions.code = METHOD_NOT_ALLOWED`.
+
+### Tests
+- `tests/seguridad-graphql-25-26.test.ts`: `CA-1` (introspección rechazada en producción), `CA-2` (landing deshabilitada) y `CA-5` (`GET /graphql` responde 405).
+
+### Qué cambiaría en un proyecto real
+Se mantendrían la introspección y las interfaces interactivas deshabilitadas en producción, se publicaría el esquema solo por un canal interno y se evaluaría una allowlist de operaciones persistidas para que el cliente no pueda enviar consultas arbitrarias.
+
+---
+
+## Falla 26 — Límite de alias por operación y rate limit de login
+
+### Qué es
+GraphQL permite repetir el mismo campo con alias distintos dentro de una sola operación. Un atacante puede enviar cientos de `login` aliasados en un único request HTTP y multiplicar los intentos de contraseña sin que un rate limit por request lo detecte. La corrección tiene dos partes: limitar los alias por operación y contar cada intento real de login en el servidor.
+
+### Cómo se observó en localhost
+Una operación con 11 alias `a0: productos(...)`, `a1: productos(...)`, etc. era aceptada y ejecutada. El login GraphQL no tenía un contador de intentos: se podían probar contraseñas indefinidamente con el mismo usuario e IP, y el mensaje de error no distinguía entre usuario inexistente y contraseña incorrecta.
+
+### Corrección
+- `reglaAliasMaximo(LIMITE_ALIAS = 10)` en `src/graphql/seguridad.ts` recorre la operación, cuenta alias en campos y fragmentos, y rechaza con `GRAPHQL_VALIDATION_FAILED` si supera el máximo. Se registra en `validationRules` de Apollo.
+- El resolver `Mutation.login` (`src/graphql/resolvers/sesion.resolver.ts`) valida las credenciales con Zod, llama a `usuariosService.autenticar` (consulta parametrizada + `bcrypt.compare`) y responde el mismo `UNAUTHENTICATED` para usuario inexistente o contraseña incorrecta.
+- `src/graphql/limite-login.ts` lleva un contador en memoria por IP + usuario: 5 intentos fallidos en 15 minutos; un login exitoso lo reinicia. Al superar el límite responde `TOO_MANY_REQUESTS` con `retryAfter` en segundos.
+- El endpoint `/graphql` solo acepta `POST` (405 para el resto), y Apollo mantiene `csrfPrevention: true`.
+
+### Tests
+- `tests/seguridad-graphql-25-26.test.ts` (`CA-3`): rechaza 11 alias, incluso repartidos entre la operación y un fragmento.
+- `tests/seguridad-fuerza-bruta.test.ts`: 10 intentos fallidos terminan en `TOO_MANY_REQUESTS` y el login correcto sigue bloqueado.
+- `tests/seguridad-login.test.ts`: mensajes genéricos y rechazo de payloads de inyección en usuario/contraseña.
+
+### Qué cambiaría en un proyecto real
+El contador en memoria se reemplazaría por un almacenamiento distribuido (Redis) con ventanas deslizantes por cuenta, IP y dispositivo. Se sumarían CAPTCHA progresivo, notificaciones de intentos anómalos, bloqueo temporal de cuenta y monitoreo de credenciales filtradas, sin revelar si el usuario existe.
+
+---
+
 ## Falla 28 — Costo / complejidad de consulta y límite de paginación (`limit` máximo)
 
 ### Qué es
@@ -63,27 +108,24 @@ Se combinaría el límite de profundidad con límites de complejidad, paginació
 
 ---
 
-## Falla 31 — Exposición de información interna en errores GraphQL e introspección en producción
+## Falla 31 — Exposición de información interna en errores GraphQL y sugerencias en producción
 
 ### Qué es
-Los errores GraphQL pueden revelar información interna de la aplicación, como rutas de archivos, consultas SQL, mensajes de excepciones y stack traces. Además, las sugerencias de nombres de campos y la introspección del esquema pueden facilitar el reconocimiento de la API.
+Los errores GraphQL pueden revelar información interna de la aplicación, como rutas de archivos, consultas SQL, mensajes de excepciones y stack traces. Además, las sugerencias de nombres de campos del esquema pueden facilitar el reconocimiento de la API. La introspección se trata en la Falla 25.
 
 ### Cómo se observó en localhost
-La configuración original de `formatError` conservaba el error original mediante la propagación de sus propiedades. Esto podía exponer información que no debía llegar al cliente. También era necesario restringir la introspección y las sugerencias de información del esquema en producción.
+La configuración original de `formatError` conservaba el error original mediante la propagación de sus propiedades. Esto podía exponer información que no debía llegar al cliente. También era necesario ocultar las sugerencias de campos del esquema en producción.
 
 ### Corrección
 - Se modificó `formatError` en `src/app.ts` para devolver mensajes y códigos controlados, sin conservar el objeto de error original ni sus detalles internos.
-- Se incorporó `NoSchemaIntrospectionCustomRule` de `graphql` a las reglas de validación de Apollo cuando `config.nodeEnv === 'production'`, bloqueando las consultas de introspección.
 - Se configuró `hideSchemaDetailsFromClientErrors` para que Apollo oculte los detalles del esquema y las sugerencias de campos en producción.
-- Se mantuvo disponible la introspección durante desarrollo y tests.
 
 ### Tests
 - `tests/seguridad.test.ts`: comprueba que los errores GraphQL no expongan stack traces, rutas internas ni consultas SQL.
 - `tests/seguridad.test.ts`: comprueba automáticamente que en producción no se muestren sugerencias de campos del esquema.
-- Se verificó mediante una ejecución aislada con `NODE_ENV=production` que las consultas de introspección mediante `__schema` son rechazadas.
 
 ### Qué cambiaría en un proyecto real
-Se centralizaría el registro de errores en un sistema de observabilidad privado, con identificadores de correlación para investigar fallos sin revelar detalles internos al cliente. También se mantendrían deshabilitadas la introspección y las sugerencias de detalles del esquema en producción.
+Se centralizaría el registro de errores en un sistema de observabilidad privado, con identificadores de correlación para investigar fallos sin revelar detalles internos al cliente. También se mantendrían deshabilitadas las sugerencias de detalles del esquema en producción.
 
 ---
 

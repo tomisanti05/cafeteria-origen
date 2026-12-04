@@ -2,19 +2,13 @@
     import { GraphQLError } from 'graphql'; 
     import { lookup } from 'node:dns/promises';
 
-    import type { Resolvers, Rol as RolGraphQL } from '../generated/types';
+    import type { Resolvers } from '../generated/types';
     import { exigirAdmin } from '../autorizacion';
     import * as usuariosService from '../../services/usuarios.service';
     import * as reportesService from '../../services/reportes.service';
-    import type { Rol as RolBD, Usuario } from '../../tipos';
-
-    function mapearUsuario(usuario: Usuario) {
-    return {
-        id: String(usuario.id),
-        usuario: usuario.username,
-        rol: usuario.rol.toUpperCase() as RolGraphQL,
-    };
-    }
+    import type { Rol as RolBD } from '../../tipos';
+    import { mapearUsuario } from '../mapeadores';
+    import { ErrorValidacion } from '../../validacion';
 
     export const adminResolvers: Pick<Resolvers, 'Query' | 'Mutation'> = {
     Query: {
@@ -66,12 +60,32 @@
 
         ventasPorVariedad: async (_parent, { variedad }, contexto) => {
         exigirAdmin(contexto);
-        const resultados = await reportesService.ventasPorVariedad(variedad);
 
-        return resultados.map((venta) => ({
-            ...venta,
-            unidades: Number(venta.unidades),
-            total: Number(venta.total),
+        try {
+            const resultados = await reportesService.ventasPorVariedad(variedad);
+
+            return resultados.map((venta) => ({
+                ...venta,
+                unidades: Number(venta.unidades),
+                total: Number(venta.total),
+            }));
+        } catch (err) {
+            if (err instanceof ErrorValidacion) {
+                throw new GraphQLError(err.message, {
+                    extensions: { code: 'BAD_USER_INPUT' },
+                });
+            }
+            throw err;
+        }
+        },
+
+        cantidadVendidaPorTipo: async (_parent, _args, contexto) => {
+        exigirAdmin(contexto);
+        const resultado = await reportesService.cantidadVendidaPorTipo();
+
+        return Object.entries(resultado).map(([tipo, cantidad]) => ({
+            tipo,
+            cantidad: Number(cantidad),
         }));
         },
 

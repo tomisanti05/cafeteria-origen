@@ -12,7 +12,11 @@ export interface FiltrosCatalogo {
   tipo?: string;
   variedad?: string;
   q?: string;
+  precioMax?: number;
+  limit?: number;
 }
+
+const LIMITE_POR_DEFECTO = 50;
 
 /** Datos que manda el panel de administración al crear o editar. */
 export type DatosProductoEntrada = Partial<DatosProducto> & { activo?: boolean };
@@ -62,10 +66,28 @@ export async function listar(filtros: FiltrosCatalogo = {}): Promise<ProductoCon
     );
   }
 
+  if (filtros.precioMax !== undefined) {
+    const precioMax = entero(filtros.precioMax, 'precioMax', 0, 10_000_000);
+    valores.push(precioMax);
+    condiciones.push(
+      '(COALESCE(gramos, 0) * COALESCE(precio_por_gramo, 0) + COALESCE(precio_base, 0)) <= $' +
+        valores.length
+    );
+  }
+
+  const limite = entero(
+    filtros.limit ?? LIMITE_POR_DEFECTO,
+    'limit',
+    1,
+    LIMITE_POR_DEFECTO
+  );
+  valores.push(limite);
+
   const sql =
     'SELECT * FROM productos WHERE ' +
     condiciones.join(' AND ') +
-    ' ORDER BY tipo, variedad NULLS FIRST, id';
+    ' ORDER BY tipo, variedad NULLS FIRST, id LIMIT $' +
+    valores.length;
 
   const { rows } = await db.query<Producto>(sql, valores);
   return rows.map((p) => ({ ...p, precio: calcularPrecio(p) }));

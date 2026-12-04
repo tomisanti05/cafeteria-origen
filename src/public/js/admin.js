@@ -130,21 +130,23 @@
     var caja = $('#login-feedback');
     caja.className = 'form-feedback';
 
-    postJSON('/auth/login', {
-      username: $('#login-usuario').value,
-      password: $('#login-password').value,
-    }).then(function (resp) {
-      if (!resp.ok) {
-        feedback(caja, 'No pudimos iniciar sesión: ' + (resp.data.error || 'error desconocido'), false);
-        return;
+    consultar(
+      'mutation Login($usuario: String!, $contrasena: String!) {' +
+        ' login(usuario: $usuario, contrasena: $contrasena) { id usuario nombre rol } }',
+      {
+        usuario: $('#login-usuario').value,
+        contrasena: $('#login-password').value,
       }
-      usuario = resp.data.usuario;
+    ).then(function (datos) {
+      usuario = datos.login;
       mostrarPanel();
+    }).catch(function (error) {
+      feedback(caja, 'No pudimos iniciar sesión: ' + (error.message || 'error desconocido'), false);
     });
   }
 
   function cerrarSesion() {
-    postJSON('/auth/logout', {}).then(function () {
+    consultar('mutation Logout { logout }').then(function () {
       usuario = null;
       $('#vista-login').hidden = false;
       $('#vista-panel').hidden = true;
@@ -639,9 +641,9 @@ function cambiarRol(evento) {
     $('#btn-diagnostico').addEventListener('click', verDiagnostico);
 
     // ¿Ya hay sesión?
-    api('/auth/yo').then(function (resp) {
-      if (resp.ok) {
-        usuario = resp.data.usuario;
+    consultar('query Yo { yo { id usuario nombre rol } }').then(function (datos) {
+      if (datos.yo) {
+        usuario = datos.yo;
         mostrarPanel();
       }
     });

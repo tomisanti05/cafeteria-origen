@@ -5,6 +5,7 @@ import { z } from "zod";
 export const LIMITE_MAXIMO_LISTA = 50;
 export const COSTO_MAXIMO = 300;
 export const MAX_OPERACIONES_BATCH = 5;
+export const LIMITE_ALIAS = 10;
 const FACTOR_LISTA_POR_DEFECTO = 5;
 
 const CAMPOS_LISTA = new Set(["productos", "pedidos", "items", "usuarios", "resenas", "reportePorOrigen"]);
@@ -74,6 +75,73 @@ export function reglaCostoMaximo(maxCosto: number = COSTO_MAXIMO): ValidationRul
               extensions: { code: "BAD_USER_INPUT" },
             }));
           }
+        }
+      }
+    },
+  });
+}
+
+function contarAliasSelecciones(
+  selecciones: readonly SelectionNode[] | undefined,
+  fragmentos: Record<string, FragmentDefinitionNode>,
+  visitando: Set<string>
+): number {
+  if (!selecciones || selecciones.length === 0) return 0;
+
+  let total = 0;
+
+  for (const seleccion of selecciones) {
+    if (seleccion.kind === Kind.FIELD) {
+      total += seleccion.alias ? 1 : 0;
+      total += contarAliasSelecciones(seleccion.selectionSet?.selections, fragmentos, visitando);
+    } else if (seleccion.kind === Kind.INLINE_FRAGMENT) {
+      total += contarAliasSelecciones(seleccion.selectionSet.selections, fragmentos, visitando);
+    } else if (seleccion.kind === Kind.FRAGMENT_SPREAD) {
+      const nombre = seleccion.name.value;
+      const fragmento = fragmentos[nombre];
+
+      if (fragmento && !visitando.has(nombre)) {
+        const siguiente = new Set(visitando);
+        siguiente.add(nombre);
+        total += contarAliasSelecciones(
+          fragmento.selectionSet.selections,
+          fragmentos,
+          siguiente
+        );
+      }
+    }
+  }
+
+  return total;
+}
+
+export function reglaAliasMaximo(maxAlias: number = LIMITE_ALIAS): ValidationRule {
+  return (context) => ({
+    Document(doc) {
+      const fragmentos: Record<string, FragmentDefinitionNode> = {};
+
+      for (const def of doc.definitions) {
+        if (def.kind === Kind.FRAGMENT_DEFINITION) {
+          fragmentos[def.name.value] = def;
+        }
+      }
+
+      for (const def of doc.definitions) {
+        if (def.kind !== Kind.OPERATION_DEFINITION) continue;
+
+        const total = contarAliasSelecciones(
+          def.selectionSet.selections,
+          fragmentos,
+          new Set()
+        );
+
+        if (total > maxAlias) {
+          context.reportError(
+            new GraphQLError(
+              `La operación excede el máximo de ${maxAlias} alias permitidos (${total} > ${maxAlias}).`,
+              { extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }
+            )
+          );
         }
       }
     },

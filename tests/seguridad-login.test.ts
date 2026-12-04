@@ -6,7 +6,7 @@
  * Estos tests provocan LOGINS FALLIDOS a propósito (para intentar el bypass
  * por SQL y para comparar los mensajes de error). Por eso van en su propio
  * archivo: el rate limiting cuenta los intentos fallidos y, si compartieran
- * proceso con el resto de la suite, el bloqueo terminaría impediendo los
+ * proceso con el resto de la suite, el bloqueo terminaría impidiendo los
  * logins de los demás tests y los resultados serían inconsistentes.
  *
  * node --test ejecuta cada archivo en un proceso separado, así que este
@@ -24,6 +24,7 @@ import {
   prepararBase,
   login,
   crearUsuarioDePrueba,
+  consultar,
   limpiarDatosDePrueba,
 } from './helpers';
 
@@ -40,18 +41,28 @@ describe('Seguridad · Login', () => {
   test('los mensajes de login son genéricos (sin enumeración de usuarios)', async () => {
     await crearUsuarioDePrueba('sec_enum', 'Sec_Clave_2024!', 'barista');
 
-    const inexistente = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'usuario-que-no-existe-xyz', password: 'x' });
-    const contraseñaIncorrecta = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'sec_enum', password: 'contraseña-equivocada' });
+    const inexistente = await login(
+      request(app),
+      'usuario-que-no-existe-xyz',
+      'x'
+    );
+    const contrasenaIncorrecta = await login(
+      request(app),
+      'sec_enum',
+      'contraseña-equivocada'
+    );
 
+    assert.equal(inexistente.status, 200);
+    assert.equal(contrasenaIncorrecta.status, 200);
     assert.equal(
-      inexistente.body.error,
-      contraseñaIncorrecta.body.error,
-      `Los mensajes distinguen entre "usuario inexistente" (${inexistente.body.error}) y ` +
-        `"contraseña incorrecta" (${contraseñaIncorrecta.body.error}): permite enumerar usuarios.`
+      inexistente.body.errors?.[0]?.message,
+      contrasenaIncorrecta.body.errors?.[0]?.message,
+      `Los mensajes distinguen entre "usuario inexistente" (${inexistente.body.errors?.[0]?.message}) y ` +
+        `"contraseña incorrecta" (${contrasenaIncorrecta.body.errors?.[0]?.message}): permite enumerar usuarios.`
+    );
+    assert.equal(
+      inexistente.body.errors?.[0]?.extensions?.code,
+      'UNAUTHENTICATED'
     );
   });
 
@@ -59,18 +70,27 @@ describe('Seguridad · Login', () => {
     const http = agente();
     const res = await login(http, "' OR 1=1 --", 'cualquiera');
 
-    assert.notEqual(
-      res.status,
-      200,
-      'El login devolvió 200 con el payload "\' OR 1=1 --": la inyección SQL del login sigue abierta (servicios/usuarios.service.ts).'
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data?.login, undefined);
+    assert.equal(
+      res.body.errors?.[0]?.extensions?.code,
+      'BAD_USER_INPUT',
+      'El login aceptó un usuario con caracteres de inyección SQL.'
     );
 
-    const yo = await http.get('/api/auth/yo');
-    assert.notEqual(yo.status, 200, 'Quedó una sesión abierta tras un login inyectado.');
+    const yo = await consultar(http, 'query Yo { yo { id } }');
+    assert.equal(yo.body.data.yo, null, 'Quedó una sesión abierta tras un login inyectado.');
   });
 
   test('el login NO acepta el payload que comenta la contraseña', async () => {
     const res = await login(agente(), "admin'--", 'cualquiera');
-    assert.notEqual(res.status, 200, 'El login aceptó "admin\'--" sin contraseña válida.');
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data?.login, undefined);
+    assert.equal(
+      res.body.errors?.[0]?.extensions?.code,
+      'BAD_USER_INPUT',
+      'El login aceptó "admin\'--" sin contraseña válida.'
+    );
   });
 });

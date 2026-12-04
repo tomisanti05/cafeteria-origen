@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { ApolloServer } from '@apollo/server';
 import { expressMiddleware } from '@apollo/server/express4';
+import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/disabled';
 import { NoSchemaIntrospectionCustomRule } from 'graphql';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { aplicarDirectivaAuth } from './graphql/directivas/auth';
@@ -19,7 +20,9 @@ import { resolvers } from './graphql/resolvers';
 import { testResolvers } from './graphql/resolvers/test.resolver';
 import {
   COSTO_MAXIMO,
+  LIMITE_ALIAS,
   middlewareLimiteBatching,
+  reglaAliasMaximo,
   reglaCostoMaximo,
   reglaProfundidadMaxima,
   PROFUNDIDAD_MAXIMA,
@@ -169,14 +172,18 @@ export const apolloServer = new ApolloServer<ContextoGraphQL>({
   csrfPrevention: true,
   hideSchemaDetailsFromClientErrors: config.nodeEnv === 'production',
   allowBatchedHttpRequests: true,
+  plugins: config.nodeEnv === 'production'
+    ? [ApolloServerPluginLandingPageDisabled()]
+    : [],
   validationRules: [
-  reglaCostoMaximo(COSTO_MAXIMO),
-  reglaProfundidadMaxima(PROFUNDIDAD_MAXIMA),
-  ...(config.nodeEnv === 'production'
-    ? [NoSchemaIntrospectionCustomRule]
-    : []),
-],
-formatError,
+    reglaCostoMaximo(COSTO_MAXIMO),
+    reglaProfundidadMaxima(PROFUNDIDAD_MAXIMA),
+    reglaAliasMaximo(LIMITE_ALIAS),
+    ...(config.nodeEnv === 'production'
+      ? [NoSchemaIntrospectionCustomRule]
+      : []),
+  ],
+  formatError,
 });
 
 let middlewareGraphql: express.RequestHandler | null = null;
@@ -184,6 +191,19 @@ const inicioApollo = apolloServer.start().then(() => {
   middlewareGraphql = expressMiddleware(apolloServer, {
     context: crearContexto,
   });
+});
+
+app.use('/graphql', (req, res, next) => {
+  if (req.method !== 'POST') {
+    res.status(405).json({
+      errors: [{
+        message: 'El endpoint GraphQL solo acepta POST.',
+        extensions: { code: 'METHOD_NOT_ALLOWED' },
+      }],
+    });
+    return;
+  }
+  next();
 });
 
 app.use('/graphql', express.json({ limit: '100kb' }), middlewareLimiteBatching, async (req, res, next) => {

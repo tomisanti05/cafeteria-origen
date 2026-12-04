@@ -209,7 +209,7 @@ const CONTROLES: Control[] = [
     detalle:
       'El texto de las reseñas debe tener límite de longitud y control de formato antes de guardarlo.',
     tipo: 'presente',
-    archivos: ['src/routes/comentarios.routes.ts', 'src/services/comentarios.service.ts'],
+    archivos: ['src/graphql/resolvers/resenas.resolver.ts', 'src/graphql/esquemas-resena.ts', 'src/services/comentarios.service.ts'],
     patron: /longitud|maxlength|\.length|trim\s*\(|sanitiz|escap/i,
     critico: false,
   },
@@ -255,8 +255,8 @@ const CONTROLES: Control[] = [
     titulo: 'Las operaciones que cambian estado no se hacen con GET',
     detalle: 'Usar POST / PUT / PATCH / DELETE para crear, modificar y borrar.',
     tipo: 'presente',
-    archivos: ['src/routes'],
-    patron: /router\.(post|put|patch|delete)\(/,
+    archivos: ['src/app.ts', 'src/graphql/resolvers'],
+    patron: /app\.(post|put|patch|delete)\(|Mutation:\s*\{/,
     critico: true,
   },
 
@@ -303,8 +303,8 @@ const CONTROLES: Control[] = [
     detalle:
       'Validar la extensión contra una lista blanca y comprobar el tipo MIME real del archivo.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
-    patron: /extname|mime|extension|extensiones/i,
+    archivos: ['src/app.ts'],
+    patron: /extname|mime|extension|extensiones|EXTENSIONES_PERMITIDAS/i,
     critico: true,
   },
   {
@@ -313,7 +313,7 @@ const CONTROLES: Control[] = [
     titulo: 'La carga de archivos limita el tamaño',
     detalle: 'Verificar el tamaño del archivo antes de escribirlo en disco.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/app.ts'],
     patron: /statSync|\.size\s*[<>=]|\.length\s*[<>]|MAX_SIZE|TAMANO_MAX|SIZE_MAX|LIMITE_SIZE/i,
     critico: true,
   },
@@ -370,8 +370,8 @@ const CONTROLES: Control[] = [
     detalle:
       'Aplicar rate limiting con express-rate-limit (ya instalado) sobre el endpoint de login, con límite por IP y por cuenta.',
     tipo: 'presente',
-    archivos: ['src'],
-    patron: /express-rate-limit|rateLimit|rate_limit/i,
+    archivos: ['src/graphql'],
+    patron: /limite-login|consumirIntentoLogin|MAX_INTENTOS_LOGIN|express-rate-limit|rateLimit/i,
     critico: true,
   },
   {
@@ -443,7 +443,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Al cerrar sesión hay que borrar la sesión del almacén del servidor, no sólo la cookie del navegador.',
     tipo: 'presente',
-    archivos: ['src/routes/auth.routes.ts'],
+    archivos: ['src/graphql/resolvers/sesion.resolver.ts'],
     patron: /destruirSesion\s*\(|borrarSesion\s*\(|eliminarSesion\s*\(|sesiones\.delete\s*\(/,
     critico: true,
   },
@@ -454,7 +454,7 @@ const CONTROLES: Control[] = [
     detalle:
       'No distinguir entre "usuario inexistente" y "contraseña incorrecta": responder siempre lo mismo.',
     tipo: 'ausente',
-    archivos: ['src/routes/auth.routes.ts'],
+    archivos: ['src/graphql/resolvers/sesion.resolver.ts'],
     patron: /no existe en el sistema|La contraseña es incorrecta|contraseña incorrecta/i,
     critico: true,
   },
@@ -476,8 +476,8 @@ const CONTROLES: Control[] = [
     detalle:
       'Aplicar requiereRol("admin") a las rutas de administración: si no, cualquiera autenticado (incluso con rol "cliente") entra al panel.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
-    patron: /requiereRol\s*\(/,
+    archivos: ['src/graphql/schema.graphql', 'src/graphql/resolvers'],
+    patron: /@auth\(rol:\s*ADMIN\)|exigirAdmin|requiereRol\s*\(/,
     critico: true,
   },
   {
@@ -487,8 +487,8 @@ const CONTROLES: Control[] = [
     detalle:
       'La actualización de usuarios debe comprobar el rol de quien la pide antes de cambiar el campo "rol" (escalada de privilegios).',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
-    patron: /req\.usuario\.rol\s*===|req\.usuario\.rol\s*!==|ROLES_ADMIN|ADMIN_ROLES/i,
+    archivos: ['src/graphql/resolvers/admin.resolver.ts'],
+    patron: /exigirAdmin|FORBIDDEN|ROLES_ADMIN/i,
     critico: false,
   },
 
@@ -512,8 +512,8 @@ const CONTROLES: Control[] = [
     titulo: 'El comando se ejecuta sin shell y con argumentos separados',
     detalle: 'Usar spawn("ping", ["-c", "3", host], { shell: false }).',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
-    patron: /spawn\s*\(|execFile\s*\(/,
+    archivos: ['src/graphql/resolvers/admin.resolver.ts'],
+    patron: /lookup\s*\(|spawn\s*\(|execFile\s*\(/,
     critico: true,
   },
   {
@@ -523,7 +523,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Sólo se permite consultar a los servidores de proveedor conocidos: el resto se rechaza.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/graphql/resolvers/admin.resolver.ts'],
     patron: /whitelist|lista blanca|permitidos|HOSTS|validos/i,
     critico: true,
   },
@@ -558,9 +558,9 @@ const CONTROLES: Control[] = [
     titulo: 'El endpoint de diagnóstico está protegido',
     detalle:
       '/api/_diagnostico no puede quedar abierto a cualquiera: debe exigir sesión (y rol admin) o eliminarse.',
-    tipo: 'presente',
-    archivos: ['src/routes/debug.routes.ts'],
-    patron: /requiereSesion|requiereRol/,
+    tipo: 'ausente',
+    archivos: ['src/app.ts', 'src/graphql'],
+    patron: /\/api\/_diagnostico|_diagnostico/i,
     critico: true,
   },
   {
@@ -569,8 +569,8 @@ const CONTROLES: Control[] = [
     titulo: 'El diagnóstico no filtra variables de entorno',
     detalle: 'No devolver process.env completo ni credenciales en la respuesta.',
     tipo: 'ausente',
-    archivos: ['src/routes/debug.routes.ts'],
-    patron: /process\.env/,
+    archivos: ['src'],
+    patron: /_diagnostico[\s\S]{0,400}process\.env/i,
     critico: true,
   },
   {

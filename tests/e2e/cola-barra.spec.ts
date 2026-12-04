@@ -75,21 +75,35 @@ test.describe('E2E Cola de Barra', () => {
     await tarjetaEnPrep.getByRole('button', { name: 'Marcar listo' }).click();
     await expect(page.locator(`[data-pedido-id="${pedidoId}"]`)).toHaveCount(0);
 
-    // 4. Confirmar en el servidor que el pedido quedó en LISTO
-    const listosData = await graphql(
-      request,
-      `
-        query VerificarListo($estado: EstadoPedido) {
-          pedidos(estado: $estado) {
-            id
-            estado
-          }
-        }
-      `,
-      { estado: 'LISTO' }
-    );
-    const encontrado = listosData.pedidos.find((p: { id: string }) => p.id === pedidoId);
+    // 4. Confirmar en el servidor que el pedido quedó en LISTO.
+    // Se consulta desde la página para reutilizar la cookie de sesión del
+    // barista: el contexto `request` de Playwright no comparte cookies con
+    // el navegador y `pedidos` exige rol de personal.
+    const listosData = await page.evaluate(async () => {
+      const respuesta = await fetch('/graphql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: `
+            query VerificarListo($estado: EstadoPedido) {
+              pedidos(estado: $estado) {
+                id
+                estado
+              }
+            }
+          `,
+          variables: { estado: 'LISTO' },
+        }),
+      });
+      return respuesta.json() as Promise<{
+        errors?: unknown[];
+        data?: { pedidos: Array<{ id: string; estado: string }> };
+      }>;
+    });
+
+    expect(listosData.errors).toBeUndefined();
+    const encontrado = listosData.data?.pedidos.find((p) => p.id === pedidoId);
     expect(encontrado).toBeTruthy();
-    expect(encontrado.estado).toBe('LISTO');
+    expect(encontrado?.estado).toBe('LISTO');
   });
 });

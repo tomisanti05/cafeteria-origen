@@ -17,6 +17,12 @@ export type Scalars = {
   Float: { input: number; output: number; }
 };
 
+export type CantidadVendidaPorTipo = {
+  __typename?: 'CantidadVendidaPorTipo';
+  cantidad: Scalars['Int']['output'];
+  tipo: Scalars['String']['output'];
+};
+
 export type EstadoPedido =
   | 'CANCELADO'
   | 'ENTREGADO'
@@ -107,12 +113,14 @@ export type MutationProbarConexionArgs = {
 };
 
 export type NuevoPedidoInput = {
+  cliente?: InputMaybe<Scalars['String']['input']>;
   items: Array<ItemPedidoInput>;
   mesaId?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type Pedido = {
   __typename?: 'Pedido';
+  cliente?: Maybe<Scalars['String']['output']>;
   creadoEn: Scalars['String']['output'];
   estado: EstadoPedido;
   id: Scalars['ID']['output'];
@@ -142,6 +150,7 @@ export type ProductoMasVendido = {
 
 export type Query = {
   __typename?: 'Query';
+  cantidadVendidaPorTipo: Array<CantidadVendidaPorTipo>;
   facturacion: Facturacion;
   masVendido?: Maybe<ProductoMasVendido>;
   pedido?: Maybe<Pedido>;
@@ -164,6 +173,7 @@ export type QueryPedidoArgs = {
 
 export type QueryPedidosArgs = {
   estado?: InputMaybe<EstadoPedido>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
   mesaId?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -175,6 +185,7 @@ export type QueryProductoArgs = {
 
 export type QueryProductosArgs = {
   filtro?: InputMaybe<FiltroProductos>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -223,6 +234,7 @@ export type TipoProducto =
 export type Usuario = {
   __typename?: 'Usuario';
   id: Scalars['ID']['output'];
+  nombre: Scalars['String']['output'];
   rol: Rol;
   usuario: Scalars['String']['output'];
 };
@@ -313,6 +325,7 @@ export type DirectiveResolverFn<TResult = {}, TParent = {}, TContext = {}, TArgs
 /** Mapping between all available schema types and the resolvers types */
 export type ResolversTypes = {
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
+  CantidadVendidaPorTipo: ResolverTypeWrapper<CantidadVendidaPorTipo>;
   EstadoPedido: EstadoPedido;
   Facturacion: ResolverTypeWrapper<Facturacion>;
   FiltroProductos: FiltroProductos;
@@ -342,6 +355,7 @@ export type ResolversTypes = {
 /** Mapping between all available schema types and the resolvers parents */
 export type ResolversParentTypes = {
   Boolean: Scalars['Boolean']['output'];
+  CantidadVendidaPorTipo: CantidadVendidaPorTipo;
   Facturacion: Facturacion;
   FiltroProductos: FiltroProductos;
   Float: Scalars['Float']['output'];
@@ -363,6 +377,18 @@ export type ResolversParentTypes = {
   Usuario: Usuario;
   Variedad: Variedad;
   VentaPorVariedad: VentaPorVariedad;
+};
+
+export type AuthDirectiveArgs = {
+  rol?: Maybe<Rol>;
+};
+
+export type AuthDirectiveResolver<Result, Parent, ContextType = ContextoGraphQL, Args = AuthDirectiveArgs> = DirectiveResolverFn<Result, Parent, ContextType, Args>;
+
+export type CantidadVendidaPorTipoResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['CantidadVendidaPorTipo'] = ResolversParentTypes['CantidadVendidaPorTipo']> = {
+  cantidad?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tipo?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 };
 
 export type FacturacionResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Facturacion'] = ResolversParentTypes['Facturacion']> = {
@@ -396,6 +422,7 @@ export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends 
 };
 
 export type PedidoResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Pedido'] = ResolversParentTypes['Pedido']> = {
+  cliente?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   creadoEn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   estado?: Resolver<ResolversTypes['EstadoPedido'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
@@ -425,6 +452,7 @@ export type ProductoMasVendidoResolvers<ContextType = ContextoGraphQL, ParentTyp
 };
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
+  cantidadVendidaPorTipo?: Resolver<Array<ResolversTypes['CantidadVendidaPorTipo']>, ParentType, ContextType>;
   facturacion?: Resolver<ResolversTypes['Facturacion'], ParentType, ContextType>;
   masVendido?: Resolver<Maybe<ResolversTypes['ProductoMasVendido']>, ParentType, ContextType>;
   pedido?: Resolver<Maybe<ResolversTypes['Pedido']>, ParentType, ContextType, RequireFields<QueryPedidoArgs, 'id'>>;
@@ -462,6 +490,7 @@ export type TicketPromedioResolvers<ContextType = ContextoGraphQL, ParentType ex
 
 export type UsuarioResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Usuario'] = ResolversParentTypes['Usuario']> = {
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   rol?: Resolver<ResolversTypes['Rol'], ParentType, ContextType>;
   usuario?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
@@ -482,6 +511,7 @@ export type VentaPorVariedadResolvers<ContextType = ContextoGraphQL, ParentType 
 };
 
 export type Resolvers<ContextType = ContextoGraphQL> = {
+  CantidadVendidaPorTipo?: CantidadVendidaPorTipoResolvers<ContextType>;
   Facturacion?: FacturacionResolvers<ContextType>;
   ItemPedido?: ItemPedidoResolvers<ContextType>;
   Mesa?: MesaResolvers<ContextType>;
@@ -498,3 +528,6 @@ export type Resolvers<ContextType = ContextoGraphQL> = {
   VentaPorVariedad?: VentaPorVariedadResolvers<ContextType>;
 };
 
+export type DirectiveResolvers<ContextType = ContextoGraphQL> = {
+  auth?: AuthDirectiveResolver<any, any, ContextType>;
+};

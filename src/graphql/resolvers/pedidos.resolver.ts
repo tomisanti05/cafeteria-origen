@@ -2,16 +2,14 @@ import { GraphQLError } from 'graphql';
 import { z } from 'zod';
 
 import * as pedidosService from '../../services/pedidos.service';
-import type { Pedido as PedidoDB, ProductoConPrecio } from '../../tipos';
+import type { Pedido as PedidoDB } from '../../tipos';
 import type { ContextoGraphQL } from '../contexto';
 import type {
   EstadoPedido,
   ItemPedido,
   Mesa,
   Pedido,
-  Producto,
   Resolvers,
-  TipoProducto,
 } from '../generated/types';
 import {
   estadoGraphQLASql,
@@ -21,6 +19,7 @@ import {
 import { validarLimiteLista } from '../seguridad';
 import { esquemaNuevoPedido, mensajeErrorNuevoPedido, esquemaIdPedido } from '../esquemas-pedido';
 import { crearLoaders, claveMesa } from '../loaders';
+import { mapearProducto } from '../mapeadores';
 import { ErrorValidacion } from '../../validacion';
 
 const ROLES_PERSONAL = ['barista', 'mozo', 'admin'] as const;
@@ -57,26 +56,6 @@ function exigirPersonal(contexto: ContextoGraphQL): void {
   }
 }
 
-function mapearTipoProducto(tipo: ProductoConPrecio['tipo']): TipoProducto {
-  if (tipo === 'espresso') return 'EXPRESO';
-  if (tipo === 'filtrado') return 'FILTRADO';
-  return 'PASTELERIA';
-}
-
-function mapearProducto(prod: ProductoConPrecio): Producto {
-  return {
-    id: String(prod.id),
-    tipo: mapearTipoProducto(prod.tipo),
-    nombre: prod.nombre,
-    tamanio: prod.tamano ?? null,
-    gramosCafe: prod.gramos ?? null,
-    variedad: prod.variedad
-      ? { nombre: prod.variedad, descripcion: prod.descripcion || '' }
-      : null,
-    precio: Math.round(Number(prod.precio)),
-  };
-}
-
 function mapearPedido(pedido: PedidoDB): Pedido {
   const numeroMesa = pedido.mesa ? Number(pedido.mesa) : NaN;
   const mesa =
@@ -87,6 +66,7 @@ function mapearPedido(pedido: PedidoDB): Pedido {
   return {
     id: String(pedido.id),
     mesa,
+    cliente: pedido.cliente,
     estado: estadoSqlAGraphQL(pedido.estado),
     items: [],
     total: Math.round(Number(pedido.total)),
@@ -161,7 +141,7 @@ export const pedidosResolvers: Pick<Resolvers, 'Query' | 'Mutation' | 'Pedido' |
           mesa: validado.data.mesaId === null || validado.data.mesaId === undefined
             ? null
             : String(validado.data.mesaId),
-          cliente: null,
+          cliente: validado.data.cliente ?? null,
           items,
         });
 
