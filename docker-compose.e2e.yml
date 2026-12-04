@@ -1,0 +1,32 @@
+# =============================================================================
+# Cafetería Origen — override de compose para el entorno E2E
+# =============================================================================
+#
+# Se usa SOLO para correr los tests E2E de Playwright:
+#
+#   npm run e2e
+#   # equivale a:
+#   # docker compose -f docker-compose.yml -f docker-compose.e2e.yml \
+#   #   up -d --build --wait && playwright test
+#
+# Este override cambia ÚNICAMENTE el entorno del servicio `app`: lo arranca
+# con NODE_ENV=test para que el esquema GraphQL monte las mutaciones de test
+# (`resetear` y `sembrar`, ver src/app.ts). Hereda build, DB_*, red y volumen
+# `datos_origen` del docker-compose.yml base: la base es LA MISMA del stack
+# de desarrollo, así los E2E corren contra datos reales de la app.
+#
+# Con NODE_ENV=test, la preparación del entorno (src/inicializar.ts) también
+# elimina de `usuarios` las filas residuales cuya contraseña no es un hash
+# bcrypt (nunca corre en development/production).
+#
+# Volver al stack de desarrollo (NODE_ENV=development):
+#
+#   docker compose up -d --build
+#
+# (sin este override, el contenedor `app` se recrea en modo development).
+# =============================================================================
+
+services:
+  app:
+    environment:
+      NODE_ENV: test

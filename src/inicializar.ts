@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 
 import * as db from './db';
+import config from './config';
 import { CATALOGO } from './catalogo';
 import type { Rol } from './tipos';
 
@@ -60,6 +61,18 @@ export const USUARIOS_INICIALES: UsuarioInicial[] = [
 ];
 
 export async function inicializarBase(): Promise<void> {
+  // --- Limpieza de residuos (solo NODE_ENV=test) ----------------------------
+  // Baterías corridas contra la base persistente pueden dejar filas con la
+  // contraseña en texto plano (p. ej. `admin_graphql_objetivo`). En modo test
+  // no hay datos productivos: una contraseña sin hash es residuo por definición
+  // y se elimina antes de los E2E. Fuera de test este bloque es no-op.
+  // SQL constante, sin entrada del usuario (nada que parametrizar).
+  if (config.nodeEnv === 'test') {
+    await db.query(
+      'DELETE FROM usuarios WHERE password !~ \'^\\$2[aby]\\$\''
+    );
+  }
+
   // --- Usuarios -------------------------------------------------------------
   const { rows: existentes } = await db.query<{ username: string; password: string }>(
       'SELECT username, password FROM usuarios'

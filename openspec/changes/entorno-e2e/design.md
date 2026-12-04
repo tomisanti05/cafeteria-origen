@@ -32,6 +32,7 @@ Este change **no** migra el runner a Vitest, no toca tests existentes ni el SDL 
 - `src/inicializar.ts`: limpieza condicionada en la preparación de test.
 - `README.md`: sección "Correr los tests E2E" con `npm run e2e`, prerrequisitos y cómo volver a desarrollo.
 - `tests/entorno-e2e.test.ts` (nuevo): tests CA-1..CA-3.
+- `Dockerfile` (desviación menor, documentada): se agrega `docker-compose.e2e.yml` al `COPY` de archivos de infraestructura (junto a `docker-compose.yml`, que ya se copia). Motivo: `tests/entorno-e2e.test.ts` corre dentro del contenedor y debe poder leer el override para verificarlo (CA-1); el `package.json` horneado ya se refresca con el `--build` del propio flujo. No cambia la configuración de desarrollo ni la falla 24.
 
 ## Riesgos y mitigaciones
 

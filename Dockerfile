@@ -22,7 +22,9 @@ COPY tests ./tests
 
 # Archivos de infraestructura: el checklist de seguridad los revisa también
 # (configuración de Docker, mínimos privilegios en la base de datos).
-COPY docker-compose.yml Dockerfile ./
+# El override e2e se copia para que la suite de entorno pueda verificarlo
+# dentro del contenedor (tests/entorno-e2e.test.ts), igual que el base.
+COPY docker-compose.yml docker-compose.e2e.yml Dockerfile ./
 
 # Carpeta de archivos subidos
 RUN mkdir -p /app/uploads
