@@ -1,0 +1,34 @@
+/* Estilos mínimos del menú de mesa (el resto lo aporta Bootstrap). */
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.encabezado {
+  background: #2f1b12;
+  color: #f7f1e8;
+}
+
+.origen-opcion .form-check-label {
+  cursor: pointer;
+}
+
+.barra-confirmar {
+  position: sticky;
+  bottom: 0;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.125);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: 0 -0.5rem 1rem rgba(0, 0, 0, 0.05);
+}
+
+.seguimiento-pedido {
+  border: 1px solid rgba(0, 0, 0, 0.125);
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
