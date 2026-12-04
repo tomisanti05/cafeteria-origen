@@ -98,12 +98,29 @@ export async function deleteConToken(agenteHttp: Agente, url: string) {
   return agenteHttp.delete(urlConToken);
 }
 
-/** Inicia sesión con un usuario de prueba. */
+/** Ejecuta una operación GraphQL con el agente indicado. */
+export function consultar(
+  agenteHttp: Agente,
+  query: string,
+  variables?: Record<string, unknown>
+) {
+  return agenteHttp.post('/graphql').send({ query, variables });
+}
+
+/** Inicia sesión con un usuario de prueba por GraphQL. */
 export async function login(agenteHttp: Agente, username: string, password: string) {
-  const token = await tokenCsrf(agenteHttp);
-  const cuerpo: Cuerpo = { username, password };
-  if (token) cuerpo._csrf = token;
-  return agenteHttp.post('/api/auth/login').send(cuerpo);
+  return consultar(
+    agenteHttp,
+    `mutation Login($usuario: String!, $contrasena: String!) {
+      login(usuario: $usuario, contrasena: $contrasena) {
+        id
+        usuario
+        nombre
+        rol
+      }
+    }`,
+    { usuario: username, contrasena: password }
+  );
 }
 
 /**
