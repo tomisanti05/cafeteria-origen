@@ -36,7 +36,11 @@ describe('CA-1: el menú renderiza productos y precios del servidor', () => {
     await usuario.click(screen.getByRole('radio', { name: /mediano/i }))
 
     expect(await screen.findByText(/7\.360/)).toBeInTheDocument()
-    expect(screen.getByText(/4\.040/)).toBeInTheDocument()
+
+    await usuario.click(screen.getByRole('radio', { name: /filtrado/i }))
+    await usuario.click(screen.getByRole('radio', { name: /pocillo/i }))
+
+    expect(await screen.findByText(/4\.040/)).toBeInTheDocument()
   })
 
   it('muestra retiro en barra cuando no hay mesa en la URL', async () => {
@@ -46,7 +50,8 @@ describe('CA-1: el menú renderiza productos y precios del servidor', () => {
       </CarritoProvider>,
     )
 
-    expect(await screen.findByText(/retiro en barra/i)).toBeInTheDocument()
+    // El badge del encabezado distingue el retiro en barra del pedido con mesa.
+    expect(await screen.findByText(/retiro en barra — escaneá el qr de tu mesa/i)).toBeInTheDocument()
   })
 })
 
