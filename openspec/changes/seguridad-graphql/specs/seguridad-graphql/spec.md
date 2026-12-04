@@ -13,7 +13,7 @@ type Query {
 }
 ```
 
-## Requisitos
+## ADDED Requirements
 
 ### Requirement: Limite de paginacion y costo maximo de consulta (Falla 28)
 
