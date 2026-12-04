@@ -22,10 +22,16 @@ import type { GraphQLFormattedError } from 'graphql';
         };
     }
 
+    const extensiones: { code: string; retryAfter?: number } = {
+        code: typeof codigo === 'string' ? codigo : 'INTERNAL_SERVER_ERROR',
+    };
+
+    if (typeof formattedError.extensions?.retryAfter === 'number') {
+        extensiones.retryAfter = formattedError.extensions.retryAfter;
+    }
+
     return {
         message: 'Ocurrió un error al procesar la solicitud.',
-        extensions: {
-        code: typeof codigo === 'string' ? codigo : 'INTERNAL_SERVER_ERROR',
-        },
+        extensions: extensiones,
     };
 }
