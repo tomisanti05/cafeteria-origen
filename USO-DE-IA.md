@@ -94,3 +94,31 @@ corridas.
 **Cómo se detectó.** Primero, las pruebas fallaron porque no existía el módulo de la directiva (etapa RED). Después se verificaron los escenarios de usuario anónimo, usuario con rol insuficiente y administrador.
 
 **Cómo se corrigió.** Se implementó `aplicarDirectivaAuth` en `src/graphql/directivas/auth.ts`, se integró en `src/app.ts` y se incorporó `@auth` al esquema. Las cuatro pruebas de `tests/auth-directive.test.ts` pasaron. También se verificó `formatError` mediante cuatro pruebas unitarias para evitar la exposición de detalles internos.
+
+---
+
+## Entrada 5 — Catálogo y sesión GraphQL (integrante 1)
+
+**Qué se le pidió.** Implementar `productos`, `producto`, `login`, `logout` y `yo` con sus resolvers, validación Zod, precios calculados en el servidor y filtros (`tipo`, `origen`, `texto`, `precioMax`, `limit`). También migrar el catálogo público y el login/logout del panel a `graphql.js`, con tests rojos antes de cada implementación.
+
+**Qué devolvió.** Los resolvers de catálogo y sesión, esquemas Zod, mapeadores compartidos, el `limit` en la SDL, el precio desde `calcularPrecio()` y las operaciones GraphQL del panel (`Login`, `Logout`, `Yo`). En la primera corrida roja, `productos` y `producto` devolvían `null` y `login`/`yo`/`logout` no existían.
+
+**Qué estaba mal o faltaba.** El frontend público ya enviaba `query Menu` desde una rama anterior, pero el resolver no existía: la UI quedaba vacía aunque el código "parecía" migrado. El panel esperaba `usuario.nombre`, campo que el esquema no exponía. Además, `formatError` enmascaraba `retryAfter` del rate limit, y los tests de validación asumían HTTP 200 para errores de validación GraphQL, que en realidad responden 400.
+
+**Cómo se detectó.** Con los tests rojos de catálogo y sesión (`tests/productos.test.ts`, `tests/auth.test.ts`, `tests/frontend-sesion.test.ts`) y con la suite de seguridad de login. El test del panel falló porque `admin.html` no cargaba `graphql.js`; el de rate limit falló porque `retryAfter` no llegaba al cliente.
+
+**Cómo se corrigió.** Se agregaron los resolvers y el mapeo compartido, `Usuario.nombre` con fallback al username, la carga de `graphql.js` en `admin.html`, las operaciones GraphQL de sesión en `admin.js` y la conservación de `retryAfter` en `format-error.ts`. El catálogo público no se reescribió: se verificó contra el resolver nuevo y se mantuvo el precio del servidor.
+
+---
+
+## Entrada 6 — Fallas 25 y 26: introspección, Sandbox y límite de alias
+
+**Qué se le pidió.** Corregir la falla 25 (deshabilitar introspección y Sandbox/Playground en `NODE_ENV=production`) y la falla 26 (límite de alias por operación y rate limit por intento real de login), con tests rojos, corrección y documentación.
+
+**Qué devolvió.** `ApolloServerPluginLandingPageDisabled` en producción, la regla `reglaAliasMaximo(10)`, el bloqueo de métodos distintos de POST en `/graphql`, el rate limit de login por IP + usuario y las pruebas de las dos fallas.
+
+**Qué estaba mal o era inseguro.** La introspección ya estaba bloqueada en producción, pero Apollo seguía sirviendo el HTML de Sandbox con `GET /graphql` (`200 text/html`). No existía límite de alias: una operación con 11 alias era aceptada. Tampoco había rate limit de login; la fuerza bruta solo estaba acotada por un contador que no existía. El primer test de alias esperaba HTTP 200, cuando una regla de validación de GraphQL responde 400.
+
+**Cómo se detectó.** El test de producción de la falla 25 mostró el HTML de Sandbox y el de la falla 26 mostró que los 11 alias se ejecutaban. El test de fuerza bruta confirmó que no había bloqueo tras 10 intentos fallidos.
+
+**Cómo se corrigió.** Se agregó el plugin de landing deshabilitada y el middleware POST-only, se implementó `reglaAliasMaximo` contando alias en campos y fragmentos, y se agregó `limite-login.ts` (5 intentos / 15 minutos, reinicio en login exitoso, `TOO_MANY_REQUESTS` con `retryAfter`). Las pruebas quedaron verdes y la corrección se documentó en `SEGURIDAD-GRAPHQL.md`.
