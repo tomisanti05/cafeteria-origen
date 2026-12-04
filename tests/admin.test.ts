@@ -189,6 +189,28 @@
         );
     });
     });
+    
+    test('un ADMIN no puede cambiar el rol de un usuario inexistente', async () => {
+    const respuesta = await apolloServer.executeOperation(
+        {
+        query: `
+            mutation {
+            cambiarRol(usuarioId: "999999", rol: CLIENTE) {
+                id
+                usuario
+                rol
+            }
+            }
+        `,
+        },
+        { contextValue: crearContextoPrueba(admin) }
+    );
+
+    assert.equal(
+        extraerErrores(respuesta)?.[0].extensions?.code,
+        'NOT_FOUND'
+    );
+    });
 
 
     test('un ADMIN puede consultar el reporte por origen', async () => {
