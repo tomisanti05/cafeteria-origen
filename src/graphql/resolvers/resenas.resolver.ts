@@ -1,24 +1,9 @@
 
     import { GraphQLError } from 'graphql';
-    import { z } from 'zod';
+    import { esquemaResena } from '../esquemas-resena';
 
     import type { Resolvers } from '../generated/types';
     import * as comentariosService from '../../services/comentarios.service';
-
-    const esquemaResena = z.object({
-    texto: z
-        .string()
-        .max(500, 'El texto no puede superar los 500 caracteres.')
-        .refine(
-        (texto) => texto.trim().length > 0,
-        'El texto no puede estar vacío.'
-        ),
-    puntaje: z
-        .number()
-        .int('El puntaje debe ser un número entero.')
-        .min(1, 'El puntaje mínimo es 1.')
-        .max(5, 'El puntaje máximo es 5.'),
-    });
 
     export const resenasResolvers: Pick<Resolvers, 'Query' | 'Mutation'> = {
     Query: {
