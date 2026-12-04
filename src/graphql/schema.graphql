@@ -75,6 +75,28 @@
     facturado: Float!
     }
 
+    type Facturacion {
+    facturado: Float!
+    pedidos: Int!
+    }
+
+    type TicketPromedio {
+    promedio: Float!
+    }
+
+    type ProductoMasVendido {
+    id: ID!
+    nombre: String!
+    tipo: String!
+    unidades: Int!
+    }
+
+    type VentaPorVariedad {
+    variedad: String
+    nombre: String!
+    unidades: Int!
+    total: Float!
+    }
     input FiltroProductos {
     tipo: TipoProducto
     origen: String
@@ -101,6 +123,10 @@
     reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
     usuarios: [Usuario!]!
     yo: Usuario
+    facturacion: Facturacion!
+    ticketPromedio: TicketPromedio!
+    masVendido: ProductoMasVendido
+    ventasPorVariedad(variedad: String!): [VentaPorVariedad!]!
     }
 
     type Mutation {

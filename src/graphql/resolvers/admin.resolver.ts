@@ -31,6 +31,50 @@
 
         return reportesService.reportePorOrigen(desde, hasta);
         },
+        
+        facturacion: async (_parent, _args, contexto) => {
+        exigirAdmin(contexto);
+        const resultado = await reportesService.facturacion();
+
+        return {
+            facturado: Number(resultado.facturado),
+            pedidos: Number(resultado.pedidos),
+        };
+        },
+
+        ticketPromedio: async (_parent, _args, contexto) => {
+        exigirAdmin(contexto);
+        const resultado = await reportesService.ticketPromedio();
+
+        return {
+            promedio: Number(resultado.promedio),
+        };
+        },
+
+        masVendido: async (_parent, _args, contexto) => {
+        exigirAdmin(contexto);
+        const resultado = await reportesService.masVendido();
+
+        if (!resultado) return null;
+
+        return {
+            ...resultado,
+            id: String(resultado.id),
+            unidades: Number(resultado.unidades),
+        };
+        },
+
+        ventasPorVariedad: async (_parent, { variedad }, contexto) => {
+        exigirAdmin(contexto);
+        const resultados = await reportesService.ventasPorVariedad(variedad);
+
+        return resultados.map((venta) => ({
+            ...venta,
+            unidades: Number(venta.unidades),
+            total: Number(venta.total),
+        }));
+        },
+
     },
 
     Mutation: {
