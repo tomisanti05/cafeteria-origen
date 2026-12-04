@@ -18,7 +18,7 @@ type Mutation {
 }
 ```
 
-## Requisitos
+## ADDED Requirements
 
 ### Requirement: Sesión GraphQL
 

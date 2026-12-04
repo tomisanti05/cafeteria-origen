@@ -14,7 +14,7 @@ input FiltroProductos {
 }
 ```
 
-## Requisitos
+## ADDED Requirements
 
 ### Requirement: Catálogo público por GraphQL
 

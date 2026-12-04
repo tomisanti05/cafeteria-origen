@@ -2,7 +2,7 @@
 
 Sin cambios de SDL. Se agregan reglas de validación y configuración de producción.
 
-## Requisitos
+## ADDED Requirements
 
 ### Requirement: Introspección y Sandbox desactivados en producción (Falla 25)
 
