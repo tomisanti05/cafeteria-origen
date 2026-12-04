@@ -82,6 +82,36 @@ docker compose exec app npm run test:todo      # todo junto
 docker compose exec app npm run check:security
 ```
 
+### Menú React (opcional +10)
+
+El menú de mesa del TP3 migrado a GraphQL vive en `frontend/`, como app
+React independiente (Vite + Vitest + Testing Library + MSW 2). Habla
+**solo** con `POST /graphql` mediante tres operaciones con nombre
+(`Menu`, `EnviarPedido`, `SeguirPedido`), un esquema Zod por operación y
+handlers MSW `graphql.*` para desarrollo y tests. El cliente revisa
+`errors[]` aunque el HTTP sea 200 y muestra `message` como texto plano.
+
+```bash
+cd frontend
+npm install          # primera vez
+npm test             # suite del menú (Vitest + MSW, sin servidor)
+npm run typecheck    # TS strict, sin any
+npm run dev          # desarrollo: proxy de Vite a /graphql
+```
+
+El proxy apunta por defecto a `http://localhost:8080` (el contenedor
+`app` publicado por `docker compose up`). Si el servidor corre en el
+host con `npm run dev` (puerto 3000), usar:
+
+```bash
+GRAPHQL_PROXY=http://localhost:3000 npm run dev
+```
+
+Con el servidor levantado, abrí <http://localhost:5173> (o
+`http://localhost:5173/?mesa=4` para simular el QR de una mesa). El
+build de producción (`npm run build`) genera `frontend/dist/`.
+
+
 Devuelve **1** mientras queden controles críticos sin cubrir. Es el **análisis
 estático** que complementa a la batería: mira el código, no ejecuta ataques.
 El objetivo es que termine en `✔` sin que se rompan los tests.
